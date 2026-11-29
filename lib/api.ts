@@ -1,0 +1,199 @@
+import { invoke } from "@tauri-apps/api/core";
+
+export type Lang = "en" | "fa";
+export type ClubType = "gym" | "martial_arts";
+
+export interface AppStateInfo {
+  language: Lang | null;
+  setup_complete: boolean;
+  club_name: string | null;
+  club_type: ClubType | null;
+}
+
+export interface User {
+  id: number;
+  username: string;
+  role: string;
+}
+
+export interface SetupInput {
+  club_type: ClubType;
+  club_name: string;
+  username: string;
+  password: string;
+}
+
+export interface Member {
+  id: number;
+  first_name: string;
+  last_name: string;
+  active: boolean;
+  checked_in_today: boolean;
+  is_guest: boolean;
+}
+
+export interface CheckIn {
+  member_id: number;
+  first_name: string;
+  last_name: string;
+  time: string;
+}
+
+export interface StaffUser {
+  id: number;
+  username: string;
+  role: string;
+}
+
+export type PaymentStatus = "guest" | "paid" | "ending" | "unpaid";
+
+export interface Billing {
+  status: PaymentStatus;
+  end_date: string | null;
+  class_id: number | null;
+}
+
+export interface ClassInfo {
+  id: number;
+  name: string;
+  weekdays: number[];
+  start_time: string;
+  end_time: string;
+  duration_minutes: number;
+  member_count: number;
+}
+
+export interface ClassInput {
+  name: string;
+  weekdays: number[];
+  start_time: string;
+  end_time: string;
+}
+
+export interface RosterEntry {
+  member_id: number;
+  first_name: string;
+  last_name: string;
+  status: PaymentStatus;
+  end_date: string | null;
+  checked_in_today: boolean;
+}
+
+export interface CurrentClass {
+  state: "current" | "next" | "none";
+  class: ClassInfo | null;
+  roster: RosterEntry[];
+  now: string;
+}
+
+export interface Profile {
+  full_name: string;
+  website: string;
+  email: string;
+  phone: string;
+  photo: string;
+}
+
+export interface Plan {
+  key: string;
+  price_toman: number;
+}
+
+export interface Expense {
+  id: number;
+  spent_on: string;
+  title: string;
+  category: string;
+  amount: number;
+}
+
+export interface ExpenseInput {
+  spent_on: string;
+  title: string;
+  category: string;
+  amount: number;
+}
+
+export interface PlanIncome {
+  plan_key: string;
+  amount: number;
+  count: number;
+}
+
+export interface CategoryTotal {
+  category: string;
+  amount: number;
+  count: number;
+}
+
+export interface Report {
+  income_total: number;
+  sales_count: number;
+  income_by_plan: PlanIncome[];
+  expense_total: number;
+  expense_by_category: CategoryTotal[];
+  net: number;
+}
+
+export const api = {
+  getAppState: () => invoke<AppStateInfo>("get_app_state"),
+  setLanguage: (language: Lang) => invoke<void>("set_language", { language }),
+  completeSetup: (input: SetupInput) => invoke<User>("complete_setup", { input }),
+  login: (username: string, password: string) =>
+    invoke<User>("login", { username, password }),
+  logout: () => invoke<void>("logout"),
+  getCurrentUser: () => invoke<User | null>("get_current_user"),
+
+  getTheme: () => invoke<string>("get_theme"),
+  setTheme: (theme: string) => invoke<void>("set_theme", { theme }),
+
+  updateClubName: (name: string) => invoke<void>("update_club_name", { name }),
+
+  getProfile: () => invoke<Profile>("get_profile"),
+  saveProfile: (profile: Profile) => invoke<void>("save_profile", { input: profile }),
+
+  listMembers: (search: string) => invoke<Member[]>("list_members", { search }),
+  createMember: (firstName: string, lastName: string, isGuest: boolean) =>
+    invoke<number>("create_member", {
+      input: { first_name: firstName, last_name: lastName, is_guest: isGuest },
+    }),
+  updateMember: (id: number, firstName: string, lastName: string, isGuest: boolean) =>
+    invoke<void>("update_member", {
+      id,
+      input: { first_name: firstName, last_name: lastName, is_guest: isGuest },
+    }),
+  setMemberActive: (id: number, active: boolean) =>
+    invoke<void>("set_member_active", { id, active }),
+  checkIn: (memberId: number) => invoke<void>("check_in", { memberId }),
+  listTodayCheckIns: () => invoke<CheckIn[]>("list_today_check_ins"),
+
+  listStaff: () => invoke<StaffUser[]>("list_staff"),
+  createReceptionist: (username: string, password: string) =>
+    invoke<void>("create_receptionist", { input: { username, password } }),
+  removeReceptionist: (id: number) => invoke<void>("remove_receptionist", { id }),
+
+  getMemberBilling: (memberId: number) =>
+    invoke<Billing>("get_member_billing", { memberId }),
+  addSubscription: (memberId: number, months: number, planKey: string) =>
+    invoke<string>("add_subscription", { memberId, months, planKey }),
+
+  listClasses: () => invoke<ClassInfo[]>("list_classes"),
+  createClass: (input: ClassInput) => invoke<number>("create_class", { input }),
+  updateClass: (id: number, input: ClassInput) =>
+    invoke<void>("update_class", { id, input }),
+  deleteClass: (id: number) => invoke<void>("delete_class", { id }),
+  classRoster: (classId: number) =>
+    invoke<RosterEntry[]>("class_roster", { classId }),
+  setMemberClass: (memberId: number, classId: number | null) =>
+    invoke<void>("set_member_class", { memberId, classId }),
+  currentClass: () => invoke<CurrentClass>("current_class"),
+
+  listPlans: () => invoke<Plan[]>("list_plans"),
+  updatePlanPrice: (key: string, price: number) =>
+    invoke<void>("update_plan_price", { key, price }),
+  listExpenses: (from: string, to: string) =>
+    invoke<Expense[]>("list_expenses", { from, to }),
+  addExpense: (input: ExpenseInput) => invoke<number>("add_expense", { input }),
+  deleteExpense: (id: number) => invoke<void>("delete_expense", { id }),
+  report: (from: string, to: string) => invoke<Report>("report", { from, to }),
+};

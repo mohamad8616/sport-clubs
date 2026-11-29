@@ -1,0 +1,254 @@
+use rusqlite::params;
+use serde::{Deserialize, Serialize};
+use tauri::State;
+
+use crate::access::{require_manager, require_user};
+use crate::AppState;
+
+#[derive(Serialize)]
+pub struct Plan {
+    pub key: String,
+    pub price_toman: i64,
+}
+
+#[derive(Serialize)]
+pub struct Expense {
+    pub id: i64,
+    pub spent_on: String,
+    pub title: String,
+    pub category: String,
+    pub amount: i64,
+}
+
+#[derive(Deserialize)]
+pub struct ExpenseInput {
+    pub spent_on: String,
+    pub title: String,
+    pub category: String,
+    pub amount: i64,
+}
+
+#[derive(Serialize)]
+pub struct PlanIncome {
+    pub plan_key: String,
+    pub amount: i64,
+    pub count: i64,
+}
+
+#[derive(Serialize)]
+pub struct CategoryTotal {
+    pub category: String,
+    pub amount: i64,
+    pub count: i64,
+}
+
+#[derive(Serialize)]
+pub struct Report {
+    pub income_total: i64,
+    pub sales_count: i64,
+    pub income_by_plan: Vec<PlanIncome>,
+    pub expense_total: i64,
+    pub expense_by_category: Vec<CategoryTotal>,
+    pub net: i64,
+}
+
+const CATEGORIES: [&str; 5] = ["rent", "salary", "equipment", "utilities", "other"];
+const MAX_AMOUNT: i64 = 1_000_000_000_000;
+
+fn err<E: ToString>(e: E) -> String {
+    e.to_string()
+}
+
+/// Checks a "YYYY-MM-DD" date string.
+fn valid_date(s: &str) -> bool {
+    let b = s.as_bytes();
+    b.len() == 10
+        && b[4] == b'-'
+        && b[7] == b'-'
+        && b.iter().enumerate().all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit())
+}
+
+fn check_range(from: &str, to: &str) -> Result<(), String> {
+    if valid_date(from) && valid_date(to) && from <= to {
+        Ok(())
+    } else {
+        Err("err_expense_date".into())
+    }
+}
+
+#[tauri::command]
+pub fn list_plans(state: State<AppState>) -> Result<Vec<Plan>, String> {
+    require_user(&state)?;
+    let conn = state.db.lock().map_err(err)?;
+    let mut stmt = conn
+        .prepare(
+            "SELECT key, price_toman FROM plans
+             ORDER BY CASE key WHEN 'public' THEN 0 WHEN 'half_vip' THEN 1 ELSE 2 END",
+        )
+        .map_err(err)?;
+    let rows = stmt
+        .query_map([], |r| {
+            Ok(Plan {
+                key: r.get(0)?,
+                price_toman: r.get(1)?,
+            })
+        })
+        .map_err(err)?;
+    let out: rusqlite::Result<Vec<Plan>> = rows.collect();
+    out.map_err(err)
+}
+
+#[tauri::command]
+pub fn update_plan_price(key: String, price: i64, state: State<AppState>) -> Result<(), String> {
+    require_manager(&state)?;
+    if !(0..=MAX_AMOUNT).contains(&price) {
+        return Err("err_amount".into());
+    }
+    let conn = state.db.lock().map_err(err)?;
+    let changed = conn
+        .execute(
+            "UPDATE plans SET price_toman = ?1 WHERE key = ?2",
+            params![price, key],
+        )
+        .map_err(err)?;
+    if changed == 0 {
+        return Err("err_plan_not_found".into());
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn list_expenses(from: String, to: String, state: State<AppState>) -> Result<Vec<Expense>, String> {
+    require_manager(&state)?;
+    check_range(&from, &to)?;
+    let conn = state.db.lock().map_err(err)?;
+    let mut stmt = conn
+        .prepare(
+            "SELECT id, spent_on, title, category, amount FROM expenses
+             WHERE spent_on BETWEEN ?1 AND ?2
+             ORDER BY spent_on DESC, id DESC",
+        )
+        .map_err(err)?;
+    let rows = stmt
+        .query_map(params![from, to], |r| {
+            Ok(Expense {
+                id: r.get(0)?,
+                spent_on: r.get(1)?,
+                title: r.get(2)?,
+                category: r.get(3)?,
+                amount: r.get(4)?,
+            })
+        })
+        .map_err(err)?;
+    let out: rusqlite::Result<Vec<Expense>> = rows.collect();
+    out.map_err(err)
+}
+
+#[tauri::command]
+pub fn add_expense(input: ExpenseInput, state: State<AppState>) -> Result<i64, String> {
+    require_manager(&state)?;
+    if !valid_date(&input.spent_on) {
+        return Err("err_expense_date".into());
+    }
+    let title = input.title.trim().to_string();
+    if title.is_empty() || title.chars().count() > 100 {
+        return Err("err_expense_title".into());
+    }
+    if !CATEGORIES.contains(&input.category.as_str()) {
+        return Err("err_expense_category".into());
+    }
+    if !(1..=MAX_AMOUNT).contains(&input.amount) {
+        return Err("err_expense_amount".into());
+    }
+    let conn = state.db.lock().map_err(err)?;
+    conn.execute(
+        "INSERT INTO expenses (spent_on, title, category, amount) VALUES (?1, ?2, ?3, ?4)",
+        params![input.spent_on, title, input.category, input.amount],
+    )
+    .map_err(err)?;
+    Ok(conn.last_insert_rowid())
+}
+
+#[tauri::command]
+pub fn delete_expense(id: i64, state: State<AppState>) -> Result<(), String> {
+    require_manager(&state)?;
+    let conn = state.db.lock().map_err(err)?;
+    let changed = conn
+        .execute("DELETE FROM expenses WHERE id = ?1", params![id])
+        .map_err(err)?;
+    if changed == 0 {
+        return Err("err_generic".into());
+    }
+    Ok(())
+}
+
+/// Monthly accounting: income from subscriptions sold in the range, and expenses in the range.
+#[tauri::command]
+pub fn report(from: String, to: String, state: State<AppState>) -> Result<Report, String> {
+    require_manager(&state)?;
+    check_range(&from, &to)?;
+    let conn = state.db.lock().map_err(err)?;
+
+    let income_by_plan: Vec<PlanIncome> = {
+        let mut stmt = conn
+            .prepare(
+                "SELECT plan_key, COALESCE(SUM(amount), 0), COUNT(*)
+                 FROM subscriptions
+                 WHERE COALESCE(NULLIF(created_at, ''), start_date) BETWEEN ?1 AND ?2
+                 GROUP BY plan_key ORDER BY plan_key",
+            )
+            .map_err(err)?;
+        let rows = stmt
+            .query_map(params![from, to], |r| {
+                Ok(PlanIncome {
+                    plan_key: r.get(0)?,
+                    amount: r.get(1)?,
+                    count: r.get(2)?,
+                })
+            })
+            .map_err(err)?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row.map_err(err)?);
+        }
+        out
+    };
+
+    let expense_by_category: Vec<CategoryTotal> = {
+        let mut stmt = conn
+            .prepare(
+                "SELECT category, COALESCE(SUM(amount), 0), COUNT(*)
+                 FROM expenses
+                 WHERE spent_on BETWEEN ?1 AND ?2
+                 GROUP BY category ORDER BY category",
+            )
+            .map_err(err)?;
+        let rows = stmt
+            .query_map(params![from, to], |r| {
+                Ok(CategoryTotal {
+                    category: r.get(0)?,
+                    amount: r.get(1)?,
+                    count: r.get(2)?,
+                })
+            })
+            .map_err(err)?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row.map_err(err)?);
+        }
+        out
+    };
+
+    let income_total: i64 = income_by_plan.iter().map(|p| p.amount).sum();
+    let sales_count: i64 = income_by_plan.iter().map(|p| p.count).sum();
+    let expense_total: i64 = expense_by_category.iter().map(|c| c.amount).sum();
+
+    Ok(Report {
+        income_total,
+        sales_count,
+        income_by_plan,
+        expense_total,
+        expense_by_category,
+        net: income_total - expense_total,
+    })
+}

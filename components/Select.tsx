@@ -29,8 +29,10 @@ export function Select({
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const [openUp, setOpenUp] = useState(false);
   const [active, setActive] = useState(0);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const anchorRef = useRef<HTMLDivElement>(null);
   const selectedIndex = Math.max(0, options.findIndex((o) => o.value === value));
   const selected = options[selectedIndex];
 
@@ -45,6 +47,10 @@ export function Select({
 
   function openMenu() {
     if (disabled) return;
+    // The anchor is the trigger's size, so its rect is the button's rect.
+    const rect = anchorRef.current?.getBoundingClientRect();
+    const spaceBelow = rect ? window.innerHeight - rect.bottom : Infinity;
+    setOpenUp(spaceBelow < 280);
     setActive(selectedIndex);
     setOpen(true);
   }
@@ -81,47 +87,49 @@ export function Select({
   return (
     <div
       ref={wrapRef}
-      className={`select-wrap ${open ? "open" : ""} ${className ?? ""}`}
+      className={`select-wrap ${open ? "open" : ""} ${openUp ? "open-up" : ""} ${className ?? ""}`}
       onKeyDown={onKey}
     >
-      <button
-        type="button"
-        id={id}
-        className="select-trigger"
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-label={ariaLabel}
-        disabled={disabled}
-        onClick={() => (open ? setOpen(false) : openMenu())}
-      >
-        <span className="select-value">{selected?.label ?? ""}</span>
-        <svg className="select-chevron" width="12" height="8" viewBox="0 0 12 8" aria-hidden="true">
-          <path d="M1 1.5l5 5 5-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      </button>
-      {open && (
-        <ul className="select-menu" role="listbox" aria-label={ariaLabel}>
-          {options.map((o, i) => {
-            const isSelected = o.value === value;
-            return (
-              <li
-                key={o.value}
-                role="option"
-                aria-selected={isSelected}
-                className={`select-option ${i === active ? "active" : ""} ${isSelected ? "selected" : ""}`}
-                onMouseEnter={() => setActive(i)}
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  choose(i);
-                }}
-              >
-                <span>{o.label}</span>
-                {isSelected && <span className="select-check" aria-hidden="true">✓</span>}
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      <div ref={anchorRef} className="select-anchor">
+        <button
+          type="button"
+          id={id}
+          className="select-trigger"
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          aria-label={ariaLabel}
+          disabled={disabled}
+          onClick={() => (open ? setOpen(false) : openMenu())}
+        >
+          <span className="select-value">{selected?.label ?? ""}</span>
+          <svg className="select-chevron" width="12" height="8" viewBox="0 0 12 8" aria-hidden="true">
+            <path d="M1 1.5l5 5 5-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
+        {open && (
+          <ul className="select-menu" role="listbox" aria-label={ariaLabel}>
+            {options.map((o, i) => {
+              const isSelected = o.value === value;
+              return (
+                <li
+                  key={o.value}
+                  role="option"
+                  aria-selected={isSelected}
+                  className={`select-option ${i === active ? "active" : ""} ${isSelected ? "selected" : ""}`}
+                  onMouseEnter={() => setActive(i)}
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    choose(i);
+                  }}
+                >
+                  <span>{o.label}</span>
+                  {isSelected && <span className="select-check" aria-hidden="true">✓</span>}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
     </div>
   );
 }

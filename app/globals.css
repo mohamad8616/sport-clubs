@@ -609,7 +609,7 @@ h3, .block-title { font-size: 1.05rem; font-weight: 700; line-height: 1.5; }
 }
 
 /* Dropdowns drawn by the app (RTL aware) */
-.select-wrap { position: relative; min-width: 180px; flex: 1 1 180px; }
+.select-wrap { min-width: 180px; flex: 1 1 180px; }
 .select-wrap.compact { min-width: 84px; flex: 0 0 auto; }
 .select-trigger {
   width: 100%;
@@ -693,3 +693,12 @@ h3, .block-title { font-size: 1.05rem; font-weight: 700; line-height: 1.5; }
   .app { grid-template-columns: 210px minmax(0, 1fr); }
   .content { padding: 20px; }
 }
+
+/* ===== Dropdown positioning: the menu hangs off the trigger, not the stretched wrapper ===== */
+.select-wrap { align-self: flex-start; height: auto; min-height: 0; }
+.select-anchor { position: relative; width: 100%; }
+.select-menu { top: calc(100% + 6px); bottom: auto; }
+.select-wrap.open-up .select-menu { top: auto; bottom: calc(100% + 6px); }
+/* In a column flex parent (a form field) the cross axis is horizontal, so keep the
+   full width the wrapper had when it stretched. Height is the main axis here. */
+.field > .select-wrap { align-self: stretch; }

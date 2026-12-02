@@ -2,17 +2,27 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import { api, ClassInfo, RosterEntry } from "@/lib/api";
+import { useConfirm } from "@/lib/confirm";
 import { useI18n } from "@/lib/i18n";
 import { formatTime, num, toMinutes } from "@/lib/time";
-import { useErrorText } from "./common";
-import { PaymentPill } from "./Payment";
+import { useAction, useErrorText } from "./common";
+import { RosterRow } from "./RosterRow";
 import { TimePicker } from "./TimePicker";
 
 const WEEK_ORDER = [6, 0, 1, 2, 3, 4, 5];
+const pad = (n: number) => String(n).padStart(2, "0");
+
+/** The next full hour from the device clock, and one hour after it (never past midnight). */
+function nextFullHour(): { start: string; end: string } {
+  const h = (new Date().getHours() + 1) % 24;
+  return { start: `${pad(h)}:00`, end: h === 23 ? "23:59" : `${pad(h + 1)}:00` };
+}
 
 export function Classes({ manager }: { manager: boolean }) {
   const { t, lang } = useI18n();
   const errorText = useErrorText();
+  const confirm = useConfirm();
+  const run = useAction();
   const [classes, setClasses] = useState<ClassInfo[]>([]);
   const [selected, setSelected] = useState<ClassInfo | null>(null);
   const [roster, setRoster] = useState<RosterEntry[]>([]);
@@ -44,16 +54,14 @@ export function Classes({ manager }: { manager: boolean }) {
   }
 
   async function remove(c: ClassInfo) {
-    try {
-      await api.deleteClass(c.id);
-      if (selected?.id === c.id) {
-        setSelected(null);
-        setRoster([]);
-      }
-      await loadClasses();
-    } catch (e) {
-      setError(errorText(e));
+    if (!(await confirm(t("confirm_delete_class", { name: c.name }), t("delete")))) return;
+    const ok = await run(() => api.deleteClass(c.id), "toast_class_deleted");
+    if (!ok) return;
+    if (selected?.id === c.id) {
+      setSelected(null);
+      setRoster([]);
     }
+    await loadClasses();
   }
 
   function closeForm() {
@@ -116,12 +124,7 @@ export function Classes({ manager }: { manager: boolean }) {
           ) : (
             <div className="list">
               {roster.map((r) => (
-                <div key={r.member_id} className="list-item">
-                  <span>
-                    {r.first_name} {r.last_name}
-                  </span>
-                  <PaymentPill status={r.status} />
-                </div>
+                <RosterRow key={r.member_id} r={r} />
               ))}
             </div>
           )}
@@ -134,10 +137,12 @@ export function Classes({ manager }: { manager: boolean }) {
 function ClassForm({ cls, onDone }: { cls: ClassInfo | null; onDone: () => void }) {
   const { t, lang } = useI18n();
   const errorText = useErrorText();
+  const run = useAction();
+  const defaults = nextFullHour();
   const [name, setName] = useState(cls?.name ?? "");
   const [days, setDays] = useState<number[]>(cls?.weekdays ?? [6]);
-  const [start, setStart] = useState(cls?.start_time ?? "18:00");
-  const [end, setEnd] = useState(cls?.end_time ?? "19:00");
+  const [start, setStart] = useState(cls?.start_time ?? defaults.start);
+  const [end, setEnd] = useState(cls?.end_time ?? defaults.end);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -162,32 +167,28 @@ function ClassForm({ cls, onDone }: { cls: ClassInfo | null; onDone: () => void 
     setBusy(true);
     setError("");
     const input = { name, weekdays: days, start_time: start, end_time: end };
-    try {
-      if (cls) {
-        await api.updateClass(cls.id, input);
-      } else {
-        await api.createClass(input);
-      }
-      onDone();
-    } catch (err) {
-      setError(errorText(err));
-      setBusy(false);
-    }
+    const ok = await run(
+      () => (cls ? api.updateClass(cls.id, input) : api.createClass(input)),
+      cls ? "toast_class_updated" : "toast_class_saved",
+    );
+    if (ok) onDone();
+    else setBusy(false);
   }
 
   return (
     <form className="panel" onSubmit={submit}>
-      <div className="grid-2">
-        <div className="field">
-          <label htmlFor="class-name">{t("class_name")}</label>
-          <input
-            id="class-name"
-            className="input"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            autoFocus
-          />
-        </div>
+      <div className="field">
+        <label htmlFor="class-name">{t("class_name")}</label>
+        <input
+          id="class-name"
+          className="input"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          autoFocus
+        />
+      </div>
+
+      <div className="time-row">
         <div className="field">
           <span className="label-text">{t("start_time")}</span>
           <TimePicker id="class-start" value={start} onChange={setStart} />
@@ -196,33 +197,28 @@ function ClassForm({ cls, onDone }: { cls: ClassInfo | null; onDone: () => void 
           <span className="label-text">{t("end_time")}</span>
           <TimePicker id="class-end" value={end} onChange={setEnd} />
         </div>
-        <div className="field">
-          <span className="label-text">{t("duration")}</span>
-          <div className="duration-chip">
-            {minutes > 0
-              ? t("duration_info", { n: num(minutes, lang) })
-              : t("err_class_end")}
-          </div>
-        </div>
-        <div className="field wide">
-          <span className="label-text">{t("class_days")}</span>
-          <div className="chips">
-            {WEEK_ORDER.map((d) => (
-              <button
-                key={d}
-                type="button"
-                className={`chip ${days.includes(d) ? "on" : ""}`}
-                onClick={() => toggleDay(d)}
-              >
-                {t(`day_${d}`)}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="field wide">
-          <label htmlFor="class-name-2" className="sr-only">{t("class_name")}</label>
+      </div>
+
+      <div className="duration-chip">
+        {minutes > 0 ? t("duration_info", { n: num(minutes, lang) }) : t("err_class_end")}
+      </div>
+
+      <div className="field">
+        <span className="label-text">{t("class_days")}</span>
+        <div className="chips">
+          {WEEK_ORDER.map((d) => (
+            <button
+              key={d}
+              type="button"
+              className={`chip ${days.includes(d) ? "on" : ""}`}
+              onClick={() => toggleDay(d)}
+            >
+              {t(`day_${d}`)}
+            </button>
+          ))}
         </div>
       </div>
+
       {error && <p className="error">{error}</p>}
       <div className="row">
         <button type="button" className="btn" onClick={onDone}>

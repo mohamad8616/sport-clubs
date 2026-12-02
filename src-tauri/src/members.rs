@@ -18,6 +18,7 @@ pub struct Member {
 #[derive(Deserialize)]
 pub struct MemberInput {
     pub first_name: String,
+    #[serde(default)]
     pub last_name: String,
     #[serde(default)]
     pub is_guest: bool,
@@ -35,11 +36,11 @@ fn err<E: ToString>(e: E) -> String {
     e.to_string()
 }
 
+/// The first name is required. The last name is optional and stored as "" when empty.
 fn clean_name(input: &MemberInput) -> Result<(String, String), String> {
     let first = input.first_name.trim().to_string();
     let last = input.last_name.trim().to_string();
-    let ok = |s: &str| !s.is_empty() && s.chars().count() <= 50;
-    if !ok(&first) || !ok(&last) {
+    if first.is_empty() || first.chars().count() > 50 || last.chars().count() > 50 {
         return Err("err_member_name".into());
     }
     Ok((first, last))
@@ -193,4 +194,39 @@ pub fn list_today_check_ins(state: State<AppState>) -> Result<Vec<CheckIn>, Stri
         .map_err(err)?;
     let list: Result<Vec<CheckIn>, _> = rows.collect();
     list.map_err(err)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn input(first: &str, last: &str) -> MemberInput {
+        MemberInput {
+            first_name: first.into(),
+            last_name: last.into(),
+            is_guest: false,
+        }
+    }
+
+    #[test]
+    fn first_name_only_is_enough() {
+        assert_eq!(clean_name(&input("  Ali ", "")).unwrap(), ("Ali".to_string(), "".to_string()));
+        assert_eq!(clean_name(&input("Ali", "   ")).unwrap().1, "");
+    }
+
+    #[test]
+    fn first_name_is_required_and_lengths_are_limited() {
+        assert!(clean_name(&input("", "Rezaei")).is_err());
+        assert!(clean_name(&input("   ", "")).is_err());
+        assert!(clean_name(&input(&"a".repeat(51), "")).is_err());
+        assert!(clean_name(&input("Ali", &"b".repeat(51))).is_err());
+        assert!(clean_name(&input(&"a".repeat(50), &"b".repeat(50))).is_ok());
+    }
+
+    #[test]
+    fn missing_last_name_in_json_is_accepted() {
+        let parsed: MemberInput = serde_json::from_str(r#"{"first_name":"Ali"}"#).unwrap();
+        assert_eq!(parsed.last_name, "");
+        assert!(!parsed.is_guest);
+    }
 }

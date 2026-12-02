@@ -3,11 +3,13 @@
 import { useEffect, useState } from "react";
 import { api, CheckIn as CheckInRow, Member } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
-import { useErrorText } from "./common";
+import { fullName } from "@/lib/names";
+import { useAction, useErrorText } from "./common";
 
 export function CheckIn() {
   const { t } = useI18n();
   const errorText = useErrorText();
+  const run = useAction();
   const [search, setSearch] = useState("");
   const [members, setMembers] = useState<Member[]>([]);
   const [today, setToday] = useState<CheckInRow[]>([]);
@@ -30,12 +32,8 @@ export function CheckIn() {
   }, []);
 
   async function checkIn(id: number) {
-    try {
-      await api.checkIn(id);
-      await refresh(search);
-    } catch (e) {
-      setError(errorText(e));
-    }
+    const ok = await run(() => api.checkIn(id), "toast_checked_in");
+    if (ok) await refresh(search);
   }
 
   return (
@@ -58,7 +56,7 @@ export function CheckIn() {
         {members.map((m) => (
           <div key={m.id} className="list-item">
             <strong>
-              {m.first_name} {m.last_name}
+              {fullName(m.first_name, m.last_name)}
             </strong>
             <button
               type="button"
@@ -80,7 +78,7 @@ export function CheckIn() {
           {today.map((c) => (
             <div key={`${c.member_id}-${c.time}`} className="list-item">
               <span>
-                {c.first_name} {c.last_name}
+                {fullName(c.first_name, c.last_name)}
               </span>
               <span className="muted">{c.time}</span>
             </div>

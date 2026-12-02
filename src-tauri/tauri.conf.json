@@ -2,7 +2,7 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Gym Manager",
   "version": "0.1.0",
-  "identifier": "com.yourname.gymmanager",
+  "identifier": "com.mohamad8616.gymmanager",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:3000",
@@ -15,10 +15,10 @@
         "title": "Gym Manager",
         "width": 1200,
         "height": 800,
-        "decorations": true,
-        "fullscreen": true,
         "minWidth": 900,
-        "minHeight": 600
+        "minHeight": 600,
+        "decorations": true,
+        "fullscreen": true
       }
     ],
     "security": {
@@ -27,6 +27,6 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis", "msi"]
+    "targets": "all"
   }
 }

@@ -13,8 +13,10 @@ import { Now } from "@/components/Now";
 import { Classes } from "@/components/Classes";
 import { Finance } from "@/components/Finance";
 import { Staff } from "@/components/Staff";
-import { ProfilePage } from "@/components/Profile";
+import { Help } from "@/components/Help";
+import { About } from "@/components/About";
 import { Settings } from "@/components/Settings";
+import { ToastProvider } from "@/components/Toast";
 
 type Stage = "loading" | "language" | "setup" | "login" | "home" | "error";
 
@@ -26,7 +28,7 @@ function App() {
   const [clubType, setClubType] = useState<ClubType | null>(null);
   const [view, setView] = useState<View>("members");
 
-  // Decides which screen to show based on what is saved in SQLite.
+  // Decides which screen to show based on what is saved in the open account.
   async function boot() {
     try {
       applyTheme(await api.getTheme());
@@ -58,6 +60,14 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // After a restore the accounts may differ, so the session is ended and the app starts again.
+  async function restored() {
+    await api.logout();
+    setUser(null);
+    setView("members");
+    next();
+  }
+
   async function logout() {
     await api.logout();
     setUser(null);
@@ -85,7 +95,7 @@ function App() {
 
   if (stage === "language") return <LanguageStep onDone={next} />;
   if (stage === "setup") return <SetupWizard onDone={next} />;
-  if (stage === "login") return <Login onDone={next} />;
+  if (stage === "login") return <Login onDone={next} onAccountsChanged={next} />;
 
   if (!user) {
     return (
@@ -113,9 +123,15 @@ function App() {
       {view === "classes" && martialArts && <Classes manager={manager} />}
       {view === "accounting" && manager && <Finance />}
       {view === "staff" && manager && <Staff />}
-      {view === "profile" && <ProfilePage manager={manager} />}
+      {view === "help" && <Help />}
+      {view === "about" && <About />}
       {view === "settings" && (
-        <Settings manager={manager} clubName={clubName} onClubName={setClubName} />
+        <Settings
+          manager={manager}
+          clubName={clubName}
+          onClubName={setClubName}
+          onRestored={restored}
+        />
       )}
     </Shell>
   );
@@ -124,7 +140,9 @@ function App() {
 export default function Page() {
   return (
     <I18nProvider>
-      <App />
+      <ToastProvider>
+        <App />
+      </ToastProvider>
     </I18nProvider>
   );
 }

@@ -5,6 +5,12 @@ use rusqlite::{Connection, Result};
 /// Opens (or creates) the SQLite database, creates missing tables, and upgrades older data.
 pub fn open(path: &Path) -> Result<Connection> {
     let conn = Connection::open(path)?;
+    init(&conn)?;
+    Ok(conn)
+}
+
+/// Creates missing tables and adds missing columns. Safe to run on every start.
+pub fn init(conn: &Connection) -> Result<()> {
     conn.execute_batch(
         "PRAGMA foreign_keys = ON;
 
@@ -69,15 +75,6 @@ pub fn open(path: &Path) -> Result<Connection> {
             class_id  INTEGER NOT NULL REFERENCES classes(id)
          );
 
-         CREATE TABLE IF NOT EXISTS profile (
-            id        INTEGER PRIMARY KEY CHECK (id = 1),
-            full_name TEXT NOT NULL DEFAULT '',
-            website   TEXT NOT NULL DEFAULT '',
-            email     TEXT NOT NULL DEFAULT '',
-            phone     TEXT NOT NULL DEFAULT '',
-            photo     TEXT NOT NULL DEFAULT ''
-         );
-
          CREATE TABLE IF NOT EXISTS plans (
             key         TEXT PRIMARY KEY,
             price_toman INTEGER NOT NULL DEFAULT 0 CHECK (price_toman >= 0)
@@ -91,6 +88,31 @@ pub fn open(path: &Path) -> Result<Connection> {
             amount    INTEGER NOT NULL CHECK (amount > 0)
          );
 
+         CREATE TABLE IF NOT EXISTS login_attempts (
+            username     TEXT PRIMARY KEY,
+            failures     INTEGER NOT NULL,
+            last_failure INTEGER NOT NULL,
+            locked_until INTEGER NOT NULL DEFAULT 0
+         );
+
+         CREATE TABLE IF NOT EXISTS services (
+            id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            name        TEXT NOT NULL,
+            price_toman INTEGER NOT NULL DEFAULT 0 CHECK (price_toman >= 0),
+            active      INTEGER NOT NULL DEFAULT 1
+         );
+
+         CREATE TABLE IF NOT EXISTS income (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            income_on  TEXT NOT NULL,
+            title      TEXT NOT NULL,
+            service_id INTEGER REFERENCES services(id),
+            member_id  INTEGER REFERENCES members(id),
+            quantity   INTEGER NOT NULL DEFAULT 1 CHECK (quantity >= 1),
+            amount     INTEGER NOT NULL CHECK (amount > 0),
+            created_by INTEGER
+         );
+
          INSERT OR IGNORE INTO plans (key, price_toman)
             VALUES ('public', 0), ('half_vip', 0), ('vip', 0);
 
@@ -100,13 +122,16 @@ pub fn open(path: &Path) -> Result<Connection> {
             WHERE NOT EXISTS (SELECT 1 FROM class_days d WHERE d.class_id = c.id);",
     )?;
 
-    // Upgrades for databases created by earlier stages.
-    ensure_column(&conn, "members", "is_guest", "INTEGER NOT NULL DEFAULT 0")?;
-    ensure_column(&conn, "subscriptions", "plan_key", "TEXT NOT NULL DEFAULT 'public'")?;
-    ensure_column(&conn, "subscriptions", "amount", "INTEGER NOT NULL DEFAULT 0")?;
-    ensure_column(&conn, "subscriptions", "created_at", "TEXT NOT NULL DEFAULT ''")?;
+    // Upgrades for databases created by earlier versions.
+    ensure_column(conn, "members", "is_guest", "INTEGER NOT NULL DEFAULT 0")?;
+    ensure_column(conn, "subscriptions", "plan_key", "TEXT NOT NULL DEFAULT 'public'")?;
+    ensure_column(conn, "subscriptions", "amount", "INTEGER NOT NULL DEFAULT 0")?;
+    ensure_column(conn, "subscriptions", "created_at", "TEXT NOT NULL DEFAULT ''")?;
+    ensure_column(conn, "subscriptions", "created_by", "INTEGER")?;
+    ensure_column(conn, "subscriptions", "voided_at", "TEXT")?;
+    ensure_column(conn, "subscriptions", "voided_by", "INTEGER")?;
 
-    Ok(conn)
+    Ok(())
 }
 
 /// Adds a column to an existing table if it is missing.
@@ -124,4 +149,69 @@ fn ensure_column(conn: &Connection, table: &str, column: &str, definition: &str)
         )?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn columns(conn: &Connection, table: &str) -> Vec<String> {
+        let mut stmt = conn.prepare(&format!("PRAGMA table_info({})", table)).unwrap();
+        let rows = stmt.query_map([], |r| r.get::<_, String>(1)).unwrap();
+        rows.map(|r| r.unwrap()).collect()
+    }
+
+    #[test]
+    fn fresh_database_has_everything_and_init_is_repeatable() {
+        let conn = Connection::open_in_memory().unwrap();
+        init(&conn).unwrap();
+        init(&conn).unwrap();
+        for col in ["plan_key", "amount", "created_at", "created_by", "voided_at", "voided_by"] {
+            assert!(columns(&conn, "subscriptions").contains(&col.to_string()), "{col}");
+        }
+        let plans: i64 = conn.query_row("SELECT COUNT(*) FROM plans", [], |r| r.get(0)).unwrap();
+        assert_eq!(plans, 3);
+    }
+
+    #[test]
+    fn upgrades_a_database_from_an_earlier_version_without_losing_data() {
+        // The shape of the tables as they were in the first versions.
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE members (id INTEGER PRIMARY KEY AUTOINCREMENT, first_name TEXT NOT NULL,
+                last_name TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1,
+                created_at TEXT NOT NULL DEFAULT (datetime('now')));
+             CREATE TABLE subscriptions (id INTEGER PRIMARY KEY AUTOINCREMENT,
+                member_id INTEGER NOT NULL, start_date TEXT NOT NULL,
+                months INTEGER NOT NULL, end_date TEXT NOT NULL);
+             CREATE TABLE classes (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL,
+                weekday INTEGER NOT NULL, start_time TEXT NOT NULL, duration_minutes INTEGER NOT NULL);
+             INSERT INTO members (first_name, last_name) VALUES ('Ali', 'Rezaei');
+             INSERT INTO subscriptions (member_id, start_date, months, end_date)
+                VALUES (1, '2026-01-01', 1, '2026-02-01');
+             INSERT INTO classes (name, weekday, start_time, duration_minutes)
+                VALUES ('Boxing', 2, '18:00', 60);",
+        )
+        .unwrap();
+
+        init(&conn).unwrap();
+
+        assert!(columns(&conn, "members").contains(&"is_guest".to_string()));
+        let (first, guest): (String, i64) = conn
+            .query_row("SELECT first_name, is_guest FROM members", [], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap();
+        assert_eq!((first.as_str(), guest), ("Ali", 0));
+
+        let (plan, amount, voided): (String, i64, Option<String>) = conn
+            .query_row("SELECT plan_key, amount, voided_at FROM subscriptions", [], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+            })
+            .unwrap();
+        assert_eq!((plan.as_str(), amount, voided), ("public", 0, None));
+
+        let day: i64 = conn
+            .query_row("SELECT weekday FROM class_days WHERE class_id = 1", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(day, 2);
+    }
 }

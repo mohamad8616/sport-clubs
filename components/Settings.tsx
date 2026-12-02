@@ -3,30 +3,34 @@
 import { FormEvent, useEffect, useState } from "react";
 import { api, Lang } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
-import { applyTheme, Theme } from "@/lib/theme";
-import { useErrorText } from "./common";
+import { applyTheme, isTheme, THEMES, THEME_SWATCH, Theme } from "@/lib/theme";
+import { useAction, useErrorText } from "./common";
 import { Prices } from "./Prices";
+import { BackupPanel } from "./BackupPanel";
+import { ServicesPanel } from "./ServicesPanel";
 
 export function Settings({
   manager,
   clubName,
   onClubName,
+  onRestored,
 }: {
   manager: boolean;
   clubName: string;
   onClubName: (name: string) => void;
+  onRestored: () => void;
 }) {
   const { t, lang, setLang } = useI18n();
   const errorText = useErrorText();
+  const run = useAction();
   const [theme, setThemeState] = useState<Theme>("dark");
   const [name, setName] = useState(clubName);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
 
   useEffect(() => {
     api
       .getTheme()
-      .then((th) => setThemeState(th === "light" ? "light" : "dark"))
+      .then((th) => setThemeState(isTheme(th) ? th : "dark"))
       .catch(() => {});
   }, []);
 
@@ -36,36 +40,21 @@ export function Settings({
 
   async function saveName(e: FormEvent) {
     e.preventDefault();
-    setError("");
-    setNotice("");
-    try {
-      await api.updateClubName(name.trim());
-      onClubName(name.trim());
-      setNotice(t("saved"));
-    } catch (err) {
-      setError(errorText(err));
-    }
+    const ok = await run(() => api.updateClubName(name.trim()), "toast_club_saved");
+    if (ok) onClubName(name.trim());
   }
 
   async function chooseTheme(th: Theme) {
-    try {
-      await api.setTheme(th);
+    const ok = await run(() => api.setTheme(th), "toast_theme_changed");
+    if (ok) {
       setThemeState(th);
       applyTheme(th);
-      setError("");
-    } catch (e) {
-      setError(errorText(e));
     }
   }
 
   async function chooseLang(l: Lang) {
-    try {
-      await api.setLanguage(l);
-      setLang(l);
-      setError("");
-    } catch (e) {
-      setError(errorText(e));
-    }
+    const ok = await run(() => api.setLanguage(l), "toast_language_changed");
+    if (ok) setLang(l);
   }
 
   return (
@@ -87,7 +76,6 @@ export function Settings({
         </div>
         {!manager && <p className="muted small">{t("club_read_only")}</p>}
         {error && <p className="error">{error}</p>}
-        {notice && <p className="success">{notice}</p>}
         {manager && (
           <div className="row">
             <span />
@@ -100,31 +88,28 @@ export function Settings({
 
       {manager && <Prices />}
 
+      {manager && <ServicesPanel />}
+
+      {manager && <BackupPanel onRestored={onRestored} />}
+
       <div className="panel">
         <h2 className="subtitle">{t("theme_title")}</h2>
-        <div className="cards">
-          <button
-            type="button"
-            className={`theme-card ${theme === "dark" ? "selected" : ""}`}
-            onClick={() => chooseTheme("dark")}
-          >
-            <div className="swatch">
-              <span className="sw sw-black" />
-              <span className="sw sw-yellow" />
-            </div>
-            <strong>{t("theme_dark")}</strong>
-          </button>
-          <button
-            type="button"
-            className={`theme-card ${theme === "light" ? "selected" : ""}`}
-            onClick={() => chooseTheme("light")}
-          >
-            <div className="swatch">
-              <span className="sw sw-white" />
-              <span className="sw sw-orange" />
-            </div>
-            <strong>{t("theme_light")}</strong>
-          </button>
+        <div className="theme-grid">
+          {THEMES.map((th) => (
+            <button
+              key={th}
+              type="button"
+              className={`theme-card ${theme === th ? "selected" : ""}`}
+              onClick={() => chooseTheme(th)}
+              aria-pressed={theme === th}
+            >
+              <div className="swatch">
+                <span className="sw" style={{ background: THEME_SWATCH[th][0] }} />
+                <span className="sw" style={{ background: THEME_SWATCH[th][1] }} />
+              </div>
+              <strong>{t(`theme_${th}`)}</strong>
+            </button>
+          ))}
         </div>
       </div>
 

@@ -76,6 +76,7 @@ export interface RosterEntry {
   last_name: string;
   status: PaymentStatus;
   end_date: string | null;
+  active: boolean;
   checked_in_today: boolean;
 }
 
@@ -86,12 +87,22 @@ export interface CurrentClass {
   now: string;
 }
 
-export interface Profile {
-  full_name: string;
-  website: string;
-  email: string;
-  phone: string;
-  photo: string;
+export interface SubscriptionRow {
+  id: number;
+  plan_key: string;
+  months: number;
+  start_date: string;
+  end_date: string;
+  amount: number;
+  sold_on: string;
+  sold_by: string | null;
+  voided: boolean;
+}
+
+export interface AccountInfo {
+  id: string;
+  name: string;
+  active: boolean;
 }
 
 export interface Plan {
@@ -126,10 +137,43 @@ export interface CategoryTotal {
   count: number;
 }
 
+export interface Service {
+  id: number;
+  name: string;
+  price_toman: number;
+  active: boolean;
+}
+
+export interface IncomeRow {
+  id: number;
+  income_on: string;
+  title: string;
+  member: string | null;
+  quantity: number;
+  amount: number;
+}
+
+export interface IncomeInput {
+  income_on: string;
+  service_id: number | null;
+  title: string;
+  member_id: number | null;
+  quantity: number;
+  amount: number;
+}
+
+export interface ServiceIncome {
+  title: string;
+  amount: number;
+  count: number;
+}
+
 export interface Report {
   income_total: number;
   sales_count: number;
   income_by_plan: PlanIncome[];
+  other_income_total: number;
+  other_income_by_service: ServiceIncome[];
   expense_total: number;
   expense_by_category: CategoryTotal[];
   net: number;
@@ -144,13 +188,17 @@ export const api = {
   logout: () => invoke<void>("logout"),
   getCurrentUser: () => invoke<User | null>("get_current_user"),
 
+  listAccounts: () => invoke<AccountInfo[]>("list_accounts"),
+  createAccount: () => invoke<string>("create_account"),
+  switchAccount: (id: string) => invoke<void>("switch_account", { id }),
+
   getTheme: () => invoke<string>("get_theme"),
   setTheme: (theme: string) => invoke<void>("set_theme", { theme }),
 
-  updateClubName: (name: string) => invoke<void>("update_club_name", { name }),
+  backupDatabase: (dest: string) => invoke<void>("backup_database", { dest }),
+  restoreDatabase: (src: string) => invoke<string>("restore_database", { src }),
 
-  getProfile: () => invoke<Profile>("get_profile"),
-  saveProfile: (profile: Profile) => invoke<void>("save_profile", { input: profile }),
+  updateClubName: (name: string) => invoke<void>("update_club_name", { name }),
 
   listMembers: (search: string) => invoke<Member[]>("list_members", { search }),
   createMember: (firstName: string, lastName: string, isGuest: boolean) =>
@@ -176,6 +224,9 @@ export const api = {
     invoke<Billing>("get_member_billing", { memberId }),
   addSubscription: (memberId: number, months: number, planKey: string) =>
     invoke<string>("add_subscription", { memberId, months, planKey }),
+  listMemberSubscriptions: (memberId: number) =>
+    invoke<SubscriptionRow[]>("list_member_subscriptions", { memberId }),
+  voidSubscription: (id: number) => invoke<void>("void_subscription", { id }),
 
   listClasses: () => invoke<ClassInfo[]>("list_classes"),
   createClass: (input: ClassInput) => invoke<number>("create_class", { input }),
@@ -196,4 +247,15 @@ export const api = {
   addExpense: (input: ExpenseInput) => invoke<number>("add_expense", { input }),
   deleteExpense: (id: number) => invoke<void>("delete_expense", { id }),
   report: (from: string, to: string) => invoke<Report>("report", { from, to }),
+
+  listServices: () => invoke<Service[]>("list_services"),
+  addService: (input: { name: string; price_toman: number }) =>
+    invoke<number>("add_service", { input }),
+  updateServicePrice: (id: number, price: number) =>
+    invoke<void>("update_service_price", { id, price }),
+  setServiceActive: (id: number, active: boolean) =>
+    invoke<void>("set_service_active", { id, active }),
+  listIncome: (from: string, to: string) => invoke<IncomeRow[]>("list_income", { from, to }),
+  addIncome: (input: IncomeInput) => invoke<number>("add_income", { input }),
+  deleteIncome: (id: number) => invoke<void>("delete_income", { id }),
 };

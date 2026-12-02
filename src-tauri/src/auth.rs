@@ -1,3 +1,5 @@
+use std::sync::OnceLock;
+
 use argon2::{
     password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString},
     Argon2,
@@ -7,9 +9,10 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
+use crate::throttle;
 use crate::AppState;
 
-#[derive(Serialize, Deserialize, Clone)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct User {
     pub id: i64,
     pub username: String,
@@ -78,6 +81,67 @@ fn verify_password(password: &str, hash: &str) -> bool {
             .verify_password(password.as_bytes(), &parsed)
             .is_ok(),
         Err(_) => false,
+    }
+}
+
+/// A real hash that no password matches. Unknown usernames are checked against it,
+/// so a wrong username takes as long as a wrong password.
+fn dummy_hash() -> &'static str {
+    static DUMMY: OnceLock<String> = OnceLock::new();
+    DUMMY.get_or_init(|| hash_password("not-a-real-password").unwrap_or_default())
+}
+
+/// Checks the credentials and applies the attempt limit.
+/// Errors: "err_invalid_credentials" or "err_login_locked:<seconds>".
+pub fn login_inner(conn: &Connection, username: &str, password: &str, now: i64) -> Result<User, String> {
+    let name = username.trim().to_string();
+    let key = throttle::key(&name);
+
+    let wait = throttle::remaining(conn, &key, now).map_err(err)?;
+    if wait > 0 {
+        return Err(format!("err_login_locked:{}", wait));
+    }
+
+    let row: Option<(i64, String, String, String)> = conn
+        .query_row(
+            "SELECT id, username, password_hash, role FROM users WHERE username = ?1",
+            params![name],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+        )
+        .optional()
+        .map_err(err)?;
+
+    let user = match row {
+        Some((id, uname, hash, role)) => {
+            if verify_password(password, &hash) {
+                Some(User {
+                    id,
+                    username: uname,
+                    role,
+                })
+            } else {
+                None
+            }
+        }
+        None => {
+            let _ = verify_password(password, dummy_hash());
+            None
+        }
+    };
+
+    match user {
+        Some(u) => {
+            throttle::clear(conn, &key).map_err(err)?;
+            Ok(u)
+        }
+        None => {
+            let lock = throttle::record_failure(conn, &key, now).map_err(err)?;
+            if lock > 0 {
+                Err(format!("err_login_locked:{}", lock))
+            } else {
+                Err("err_invalid_credentials".into())
+            }
+        }
     }
 }
 
@@ -157,28 +221,8 @@ pub fn complete_setup(input: SetupInput, state: State<AppState>) -> Result<User,
 
 #[tauri::command]
 pub fn login(username: String, password: String, state: State<AppState>) -> Result<User, String> {
-    let username = username.trim().to_string();
     let conn = state.db.lock().map_err(err)?;
-
-    let row: Option<(i64, String, String, String)> = conn
-        .query_row(
-            "SELECT id, username, password_hash, role FROM users WHERE username = ?1",
-            params![username],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
-        )
-        .optional()
-        .map_err(err)?;
-
-    let (id, name, hash, role) = row.ok_or_else(|| "err_invalid_credentials".to_string())?;
-    if !verify_password(&password, &hash) {
-        return Err("err_invalid_credentials".into());
-    }
-
-    let user = User {
-        id,
-        username: name,
-        role,
-    };
+    let user = login_inner(&conn, &username, &password, throttle::unix_now())?;
     *state.current_user.lock().map_err(err)? = Some(user.clone());
     Ok(user)
 }
@@ -192,4 +236,68 @@ pub fn logout(state: State<AppState>) -> Result<(), String> {
 #[tauri::command]
 pub fn get_current_user(state: State<AppState>) -> Result<Option<User>, String> {
     Ok(state.current_user.lock().map_err(err)?.clone())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db;
+
+    fn setup() -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        db::init(&conn).unwrap();
+        let hash = hash_password("correct-horse").unwrap();
+        conn.execute(
+            "INSERT INTO users (username, password_hash, role) VALUES ('owner1', ?1, 'owner')",
+            params![hash],
+        )
+        .unwrap();
+        conn
+    }
+
+    #[test]
+    fn correct_password_logs_in() {
+        let c = setup();
+        let u = login_inner(&c, "Owner1", "correct-horse", 1000).unwrap();
+        assert_eq!((u.username.as_str(), u.role.as_str()), ("owner1", "owner"));
+    }
+
+    #[test]
+    fn fifth_wrong_password_locks_the_account() {
+        let c = setup();
+        for _ in 0..4 {
+            assert_eq!(login_inner(&c, "owner1", "wrong", 1000).unwrap_err(), "err_invalid_credentials");
+        }
+        assert_eq!(login_inner(&c, "owner1", "wrong", 1000).unwrap_err(), "err_login_locked:60");
+    }
+
+    #[test]
+    fn correct_password_is_refused_while_locked_then_works_after_the_wait() {
+        let c = setup();
+        for _ in 0..5 {
+            let _ = login_inner(&c, "owner1", "wrong", 1000);
+        }
+        assert_eq!(login_inner(&c, "owner1", "correct-horse", 1010).unwrap_err(), "err_login_locked:50");
+        assert!(login_inner(&c, "owner1", "correct-horse", 1061).is_ok());
+        // A successful login clears the counter.
+        assert_eq!(login_inner(&c, "owner1", "wrong", 1062).unwrap_err(), "err_invalid_credentials");
+    }
+
+    #[test]
+    fn unknown_usernames_are_limited_the_same_way() {
+        let c = setup();
+        for _ in 0..4 {
+            assert_eq!(login_inner(&c, "ghost", "x", 1000).unwrap_err(), "err_invalid_credentials");
+        }
+        assert_eq!(login_inner(&c, "ghost", "x", 1000).unwrap_err(), "err_login_locked:60");
+    }
+
+    #[test]
+    fn upper_and_lower_case_share_one_counter() {
+        let c = setup();
+        for name in ["owner1", "OWNER1", "Owner1", " owner1 "] {
+            let _ = login_inner(&c, name, "wrong", 1000);
+        }
+        assert_eq!(login_inner(&c, "oWnEr1", "wrong", 1000).unwrap_err(), "err_login_locked:60");
+    }
 }

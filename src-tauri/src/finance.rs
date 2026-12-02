@@ -1,8 +1,9 @@
-use rusqlite::params;
+use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
 use crate::access::{require_manager, require_user};
+use crate::income;
 use crate::AppState;
 
 #[derive(Serialize)]
@@ -47,6 +48,8 @@ pub struct Report {
     pub income_total: i64,
     pub sales_count: i64,
     pub income_by_plan: Vec<PlanIncome>,
+    pub other_income_total: i64,
+    pub other_income_by_service: Vec<income::ServiceIncome>,
     pub expense_total: i64,
     pub expense_by_category: Vec<CategoryTotal>,
     pub net: i64,
@@ -60,7 +63,7 @@ fn err<E: ToString>(e: E) -> String {
 }
 
 /// Checks a "YYYY-MM-DD" date string.
-fn valid_date(s: &str) -> bool {
+pub fn valid_date(s: &str) -> bool {
     let b = s.as_bytes();
     b.len() == 10
         && b[4] == b'-'
@@ -182,19 +185,16 @@ pub fn delete_expense(id: i64, state: State<AppState>) -> Result<(), String> {
     Ok(())
 }
 
-/// Monthly accounting: income from subscriptions sold in the range, and expenses in the range.
-#[tauri::command]
-pub fn report(from: String, to: String, state: State<AppState>) -> Result<Report, String> {
-    require_manager(&state)?;
-    check_range(&from, &to)?;
-    let conn = state.db.lock().map_err(err)?;
-
+/// Income from subscriptions sold in the range, and expenses in the range.
+/// Voided sales and old sales recorded without a price (amount 0) are left out.
+pub fn build_report(conn: &Connection, from: &str, to: &str) -> Result<Report, String> {
     let income_by_plan: Vec<PlanIncome> = {
         let mut stmt = conn
             .prepare(
                 "SELECT plan_key, COALESCE(SUM(amount), 0), COUNT(*)
                  FROM subscriptions
-                 WHERE COALESCE(NULLIF(created_at, ''), start_date) BETWEEN ?1 AND ?2
+                 WHERE voided_at IS NULL AND amount > 0
+                   AND COALESCE(NULLIF(created_at, ''), start_date) BETWEEN ?1 AND ?2
                  GROUP BY plan_key ORDER BY plan_key",
             )
             .map_err(err)?;
@@ -239,16 +239,65 @@ pub fn report(from: String, to: String, state: State<AppState>) -> Result<Report
         out
     };
 
-    let income_total: i64 = income_by_plan.iter().map(|p| p.amount).sum();
+    let (other_income_by_service, other_income_total) = income::summary(conn, from, to)?;
+    let subscription_total: i64 = income_by_plan.iter().map(|p| p.amount).sum();
     let sales_count: i64 = income_by_plan.iter().map(|p| p.count).sum();
+    let income_total = subscription_total + other_income_total;
     let expense_total: i64 = expense_by_category.iter().map(|c| c.amount).sum();
 
     Ok(Report {
         income_total,
         sales_count,
         income_by_plan,
+        other_income_total,
+        other_income_by_service,
         expense_total,
         expense_by_category,
         net: income_total - expense_total,
     })
+}
+
+#[tauri::command]
+pub fn report(from: String, to: String, state: State<AppState>) -> Result<Report, String> {
+    require_manager(&state)?;
+    check_range(&from, &to)?;
+    let conn = state.db.lock().map_err(err)?;
+    build_report(&conn, &from, &to)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db;
+
+    #[test]
+    fn report_counts_only_real_sales_inside_the_range() {
+        let c = Connection::open_in_memory().unwrap();
+        db::init(&c).unwrap();
+        c.execute_batch(
+            "INSERT INTO members (id, first_name, last_name) VALUES (1, 'Ali', 'R');
+             INSERT INTO subscriptions (member_id, start_date, months, end_date, plan_key, amount, created_at, voided_at) VALUES
+                (1, '2026-02-10', 1, '2026-03-12', 'public',   2000000, '2026-02-10', NULL),
+                (1, '2026-02-15', 2, '2026-04-15', 'vip',      9000000, '2026-02-15', NULL),
+                (1, '2026-02-20', 1, '2026-03-20', 'public',   2000000, '2026-02-20', '2026-02-21 10:00:00'),
+                (1, '2026-02-25', 1, '2026-03-25', 'public',   0,       '',           NULL),
+                (1, '2026-03-05', 1, '2026-04-05', 'public',   2000000, '2026-03-05', NULL);
+             INSERT INTO expenses (spent_on, title, category, amount) VALUES
+                ('2026-02-01', 'Rent', 'rent', 5000000),
+                ('2026-02-28', 'Gloves', 'equipment', 1000000),
+                ('2026-03-01', 'Rent', 'rent', 5000000);",
+        )
+        .unwrap();
+
+        let r = build_report(&c, "2026-02-01", "2026-02-28").unwrap();
+        assert_eq!(r.income_total, 11_000_000); // voided and unpriced sales left out
+        assert_eq!(r.sales_count, 2);
+        assert_eq!(r.expense_total, 6_000_000);
+        assert_eq!(r.net, 5_000_000);
+        assert_eq!(r.income_by_plan.len(), 2);
+        assert_eq!(r.expense_by_category.len(), 2);
+
+        let empty = build_report(&c, "2025-01-01", "2025-01-31").unwrap();
+        assert_eq!((empty.income_total, empty.expense_total, empty.net), (0, 0, 0));
+    }
 }

@@ -32,6 +32,8 @@ pub struct RosterEntry {
     pub last_name: String,
     pub status: String,
     pub end_date: Option<String>,
+    pub active: bool,
+    pub checked_in_today: bool,
 }
 
 #[derive(Serialize)]
@@ -121,19 +123,30 @@ fn class_info(conn: &Connection, id: i64) -> rusqlite::Result<ClassInfo> {
     })
 }
 
+/// Everyone assigned to the class. Inactive members are included (the screens dim them),
+/// active members come first.
 fn roster_for(conn: &Connection, class_id: i64) -> Result<Vec<RosterEntry>, String> {
     let mut stmt = conn
         .prepare(
-            "SELECT m.id, m.first_name, m.last_name
+            "SELECT m.id, m.first_name, m.last_name, m.active,
+                    EXISTS (SELECT 1 FROM attendance a
+                            WHERE a.member_id = m.id
+                              AND date(a.checked_in_at) = date('now', 'localtime'))
              FROM member_classes mc
              JOIN members m ON m.id = mc.member_id
-             WHERE mc.class_id = ?1 AND m.active = 1
-             ORDER BY m.last_name, m.first_name",
+             WHERE mc.class_id = ?1
+             ORDER BY m.active DESC, m.last_name, m.first_name",
         )
         .map_err(err)?;
     let mapped = stmt
         .query_map(params![class_id], |r| {
-            Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?))
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, i64>(3)?,
+                r.get::<_, i64>(4)?,
+            ))
         })
         .map_err(err)?;
 
@@ -143,7 +156,7 @@ fn roster_for(conn: &Connection, class_id: i64) -> Result<Vec<RosterEntry>, Stri
     }
 
     let mut roster = Vec::new();
-    for (member_id, first_name, last_name) in people {
+    for (member_id, first_name, last_name, active, checked_in) in people {
         let (status, end_date) = payment_status(conn, member_id).map_err(err)?;
         roster.push(RosterEntry {
             member_id,
@@ -151,6 +164,8 @@ fn roster_for(conn: &Connection, class_id: i64) -> Result<Vec<RosterEntry>, Stri
             last_name,
             status,
             end_date,
+            active: active == 1,
+            checked_in_today: checked_in == 1,
         });
     }
     Ok(roster)
@@ -224,29 +239,28 @@ pub fn update_class(id: i64, input: ClassInput, state: State<AppState>) -> Resul
     Ok(())
 }
 
-#[tauri::command]
-pub fn delete_class(id: i64, state: State<AppState>) -> Result<(), String> {
-    require_manager(&state)?;
-    let conn = state.db.lock().map_err(err)?;
-    let members: i64 = conn
-        .query_row(
-            "SELECT COUNT(*) FROM member_classes WHERE class_id = ?1",
-            params![id],
-            |r| r.get(0),
-        )
+/// Deletes a class. Its members are unassigned, never deleted.
+pub fn delete_class_inner(conn: &mut Connection, id: i64) -> Result<(), String> {
+    let tx = conn.transaction().map_err(err)?;
+    tx.execute("DELETE FROM member_classes WHERE class_id = ?1", params![id])
         .map_err(err)?;
-    if members > 0 {
-        return Err("err_class_has_members".into());
-    }
-    conn.execute("DELETE FROM class_days WHERE class_id = ?1", params![id])
+    tx.execute("DELETE FROM class_days WHERE class_id = ?1", params![id])
         .map_err(err)?;
-    let changed = conn
+    let changed = tx
         .execute("DELETE FROM classes WHERE id = ?1", params![id])
         .map_err(err)?;
     if changed == 0 {
         return Err("err_class_not_found".into());
     }
+    tx.commit().map_err(err)?;
     Ok(())
+}
+
+#[tauri::command]
+pub fn delete_class(id: i64, state: State<AppState>) -> Result<(), String> {
+    require_manager(&state)?;
+    let mut conn = state.db.lock().map_err(err)?;
+    delete_class_inner(&mut conn, id)
 }
 
 #[tauri::command]
@@ -376,4 +390,86 @@ pub fn current_class(state: State<AppState>) -> Result<CurrentClass, String> {
         roster,
         now: now_label,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db;
+
+    fn setup() -> Connection {
+        let c = Connection::open_in_memory().unwrap();
+        db::init(&c).unwrap();
+        c.execute_batch(
+            "INSERT INTO classes (id, name, weekday, start_time, duration_minutes) VALUES (1, 'Kids', 0, '16:00', 90);
+             INSERT INTO class_days (class_id, weekday) VALUES (1, 0), (1, 2);
+             INSERT INTO members (id, first_name, last_name, active, is_guest) VALUES
+                (1, 'Active', 'One', 1, 0),
+                (2, 'Inactive', 'Two', 0, 0),
+                (3, 'Guest', '', 1, 1);
+             INSERT INTO member_classes (member_id, class_id) VALUES (1, 1), (2, 1), (3, 1);",
+        )
+        .unwrap();
+        c
+    }
+
+    #[test]
+    fn roster_includes_inactive_members_after_active_ones() {
+        let c = setup();
+        let roster = roster_for(&c, 1).unwrap();
+        assert_eq!(roster.len(), 3);
+        assert!(roster[0].active && roster[1].active);
+        assert!(!roster[2].active);
+        assert_eq!(roster[2].first_name, "Inactive");
+    }
+
+    #[test]
+    fn roster_reports_checkin_and_guest_status() {
+        let c = setup();
+        c.execute(
+            "INSERT INTO attendance (member_id, checked_in_at) VALUES (1, datetime('now', 'localtime'))",
+            [],
+        )
+        .unwrap();
+        let roster = roster_for(&c, 1).unwrap();
+        let one = roster.iter().find(|r| r.member_id == 1).unwrap();
+        let guest = roster.iter().find(|r| r.member_id == 3).unwrap();
+        assert!(one.checked_in_today);
+        assert!(!guest.checked_in_today);
+        assert_eq!(guest.status, "guest");
+    }
+
+    #[test]
+    fn deleting_a_class_unassigns_members_without_deleting_them() {
+        let mut c = setup();
+        delete_class_inner(&mut c, 1).unwrap();
+        let members: i64 = c.query_row("SELECT COUNT(*) FROM members", [], |r| r.get(0)).unwrap();
+        let links: i64 = c.query_row("SELECT COUNT(*) FROM member_classes", [], |r| r.get(0)).unwrap();
+        let classes: i64 = c.query_row("SELECT COUNT(*) FROM classes", [], |r| r.get(0)).unwrap();
+        assert_eq!((members, links, classes), (3, 0, 0));
+        assert_eq!(delete_class_inner(&mut c, 1).unwrap_err(), "err_class_not_found");
+    }
+
+    fn input(start: &str, end: &str) -> ClassInput {
+        ClassInput {
+            name: "Boxing".into(),
+            weekdays: vec![2, 0, 2],
+            start_time: start.into(),
+            end_time: end.into(),
+        }
+    }
+
+    #[test]
+    fn class_validation() {
+        let (name, days, start, minutes) = clean_class(&input("14:50", "16:05")).unwrap();
+        assert_eq!((name.as_str(), days, start.as_str(), minutes), ("Boxing", vec![0, 2], "14:50", 75));
+        assert_eq!(clean_class(&input("16:00", "16:00")).unwrap_err(), "err_class_end");
+        assert_eq!(clean_class(&input("17:00", "16:00")).unwrap_err(), "err_class_end");
+        assert_eq!(clean_class(&input("16:00", "16:20")).unwrap_err(), "err_class_duration");
+        assert_eq!(clean_class(&input("08:00", "13:00")).unwrap_err(), "err_class_duration");
+        assert_eq!(clean_class(&input("25:00", "26:00")).unwrap_err(), "err_class_time");
+        let mut no_days = input("10:00", "11:00");
+        no_days.weekdays.clear();
+        assert_eq!(clean_class(&no_days).unwrap_err(), "err_class_days");
+    }
 }

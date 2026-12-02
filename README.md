@@ -1,27 +1,158 @@
-<<<<<<< HEAD
-# Gym Manager (stage 1: setup and login)
+# Gym Manager
 
-## Requirements (Windows)
-- Node.js 20+
-- Rust (https://rustup.rs)
-- Microsoft C++ Build Tools (Visual Studio installer, "Desktop development with C++")
-- WebView2 (already installed on Windows 10/11)
+An offline desktop program for gym and martial arts clubs. It runs on Windows and Linux and keeps all data on the computer.
 
-## Run in development
-    npm install
-    npm run tauri dev
+- **Members:** registration, guests, search, details, activate/deactivate, subscription history.
+- **Subscriptions:** monthly plans with prices set by the manager. Renewals start when the current subscription ends. Payment colours show who is paid, who is ending soon, and who is not subscribed.
+- **Check-in:** once per member per day.
+- **Classes (martial arts clubs):** several days per class, any start and end time, a "Current class" page that shows who is in the class now.
+- **Other income:** private classes, tips and other services, with prices set by the manager.
+- **Accounting (managers):** monthly report in the Jalali calendar: income, expenses by category, net profit.
+- **Staff accounts:** receptionists can register members and check in, but cannot see accounting.
+- **Backup and restore:** one file holds all the data of a club.
+- **Several clubs:** each club has its own database, so creating a new club never changes another.
+- **Persian and English**, right-to-left layout for Persian, and six colour themes.
+- **Help tab** with instructions for every part of the program.
 
-## Build the Windows installer
-    npm run tauri build
-Output: src-tauri/target/release/bundle/
+Technology: [Tauri 2](https://tauri.app) (desktop shell), Rust (backend and database access), SQLite (data), Next.js and React (screens).
 
-## Before the first build
-Generate app icons from any square PNG (1024x1024 recommended):
-    npm run tauri icon path/to/logo.png
-Change "identifier" in src-tauri/tauri.conf.json to your own reverse-domain id.
+---
 
-## Where data is stored
-gym.db lives in the app data folder (on Windows: %APPDATA%\com.yourname.gymmanager\).
-=======
-# sport-clubs
->>>>>>> 618b989f987ddde9e44365d9b56a04c38b54cf0f
+## Requirements
+
+**All systems:** Node.js 20 or newer, pnpm (`npm install -g pnpm`), and Rust (install from https://rustup.rs).
+
+**Windows 10 and 11:**
+- Microsoft C++ Build Tools with the "Desktop development with C++" workload.
+- Microsoft Edge WebView2 Runtime. It is already installed on Windows 10 and 11.
+
+**Linux (Ubuntu, Debian, Kubuntu and similar):**
+
+```bash
+sudo apt install -y build-essential curl wget file libssl-dev libgtk-3-dev \
+  libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev
+```
+
+## Run it while developing
+
+```bash
+pnpm install
+pnpm tauri dev
+```
+
+The first start takes several minutes while Rust compiles the program.
+
+## Run the tests
+
+```bash
+cd src-tauri
+cargo test
+```
+
+The tests cover the Jalali calendar, subscription dates, payment status, the login limit, backup and restore, class times, income and the monthly report.
+
+---
+
+## Build the program for Windows (.exe / .msi)
+
+Build on Windows for a Windows installer. Build on Linux for a Linux package.
+
+1. **Add the app icon.** Prepare a square PNG of at least 1024×1024 pixels, then run:
+
+   ```bash
+   pnpm tauri icon path/to/logo.png
+   ```
+
+   This creates the icon files in `src-tauri/icons`.
+
+2. **Build:**
+
+   ```bash
+   pnpm tauri build
+   ```
+
+3. **Find the installer** in `src-tauri\target\release\bundle\`:
+   - `nsis\Gym Manager_0.1.0_x64-setup.exe`: the installer for users (recommended).
+   - `msi\Gym Manager_0.1.0_x64_en-US.msi`: an alternative installer for IT departments.
+
+   Users run the setup file and get a Start-menu entry and an uninstaller.
+
+## Build the program for Linux (.deb / .rpm / .AppImage)
+
+On Linux (for example Kubuntu), after the requirements above and the icon step:
+
+```bash
+pnpm tauri build
+```
+
+The packages are in `src-tauri/target/release/bundle/`:
+- `deb/*.deb`: install with `sudo apt install ./Gym*.deb` (Ubuntu, Kubuntu, Debian).
+- `rpm/*.rpm`: for Fedora, openSUSE and similar.
+- `appimage/*.AppImage`: runs on most Linux systems without installing. Make it executable with `chmod +x` and start it.
+
+## Build both automatically on GitHub
+
+The file `.github/workflows/build.yml` builds the Windows and Linux packages on GitHub's servers. Push the project to GitHub, open the **Actions** tab, select the latest run, and download the artifacts `gym-manager-Windows` and `gym-manager-Linux` from the bottom of the page. This is the easiest way to get both versions without installing the build tools on each machine. Keep the icon files in the repository, because the build needs them.
+
+## Windows 7
+
+The current version uses Tauri 2, which requires **Windows 10 or 11**. It cannot run on Windows 7 or 8.1. If some clubs still use Windows 7, the desktop shell would have to be rebuilt with an older framework. The screens and the backend code could mostly be reused, but that is a large change. Check the Windows versions of the clubs before deciding.
+
+---
+
+## Where the data is
+
+Each club is one SQLite database file in the app data folder:
+
+- **Windows:** `%APPDATA%\com.mohamad8616.gymmanager\`
+- **Linux:** `~/.local/share/com.mohamad8616.gymmanager/`
+
+The first club is `gym.db`. Further clubs are in the `accounts` folder, and `accounts.json` remembers the list and the last club used. Do not edit these files by hand.
+
+## Backup and restore
+
+In **Settings → Backup and restore** (managers only):
+
+- **Create backup** saves all the data of the open club into one `.db` file.
+- **Restore from backup** replaces the open club's data with the backup. Before it does, the current data is copied to `gym-before-restore-<time>.db` in the app folder. After a restore, sign in again.
+
+Keep backups on a USB drive or another disk, not only on the computer that runs the program.
+
+## Several clubs
+
+On the login screen, the **Club** list chooses which club to open. **Create new account** starts a new, empty club with its own data. Existing clubs are not changed.
+
+## Colour themes
+
+Settings → Theme offers six themes: black and yellow, white and orange, ocean, forest, rose and sand.
+
+## Changing the developer page
+
+The **About the developer** page reads its details from `lib/developer.ts`. Edit the name, phone, e-mail, website, GitHub address or the introduction there, then build again.
+
+## Changing the Help tab
+
+The text of the Help tab is in `lib/help.ts`, in Persian and English.
+
+## Project layout
+
+```
+app/                   pages and global styles
+components/            screens (members, classes, accounting, settings, help, login ...)
+lib/                   calendar, money, dates, translations helpers, developer details, help text
+locales/               translations (en.json, fa.json, same keys in both)
+src-tauri/src/         Rust backend: database, login, subscriptions, classes, income, backup, accounts
+src-tauri/tauri.conf.json   app name, window and bundle settings
+.github/workflows/     automatic Windows and Linux builds
+```
+
+## Security notes
+
+- Passwords are stored as Argon2 hashes, never as plain text.
+- After 5 wrong passwords an account is locked for 1 minute, and each further mistake doubles the wait (up to 15 minutes). The counter survives restarts.
+- Only managers can change prices, void subscriptions, manage staff, see accounting, or create backups. The checks are made in the Rust backend, not only on the screens.
+- There is no password reset. Keep a backup, and keep the owner's password safe.
+
+## Licence
+
+Choose a licence before publishing the repository. Without one, the code is "all rights reserved".

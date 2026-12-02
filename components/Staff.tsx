@@ -3,11 +3,12 @@
 import { FormEvent, useEffect, useState } from "react";
 import { api, StaffUser } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
-import { useErrorText } from "./common";
+import { useAction, useErrorText } from "./common";
 
 export function Staff() {
   const { t } = useI18n();
   const errorText = useErrorText();
+  const run = useAction();
   const [staff, setStaff] = useState<StaffUser[]>([]);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -29,24 +30,21 @@ export function Staff() {
   async function add(e: FormEvent) {
     e.preventDefault();
     setError("");
-    try {
-      await api.createReceptionist(username.trim(), password);
+    const ok = await run(
+      () => api.createReceptionist(username.trim(), password),
+      "toast_receptionist_added",
+    );
+    if (ok) {
       setUsername("");
       setPassword("");
       await load();
-    } catch (err) {
-      setError(errorText(err));
     }
   }
 
   async function remove(id: number) {
     setError("");
-    try {
-      await api.removeReceptionist(id);
-      await load();
-    } catch (err) {
-      setError(errorText(err));
-    }
+    const ok = await run(() => api.removeReceptionist(id), "toast_receptionist_removed");
+    if (ok) await load();
   }
 
   return (

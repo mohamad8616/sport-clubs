@@ -1,15 +1,20 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod accounts;
 mod access;
 mod auth;
+mod backup;
 mod billing;
 mod classes;
 mod club;
 mod db;
 mod finance;
+mod income;
+mod jalali;
+mod legacy;
 mod members;
 mod prefs;
-mod profile;
+mod throttle;
 mod users;
 
 use std::sync::Mutex;
@@ -23,17 +28,25 @@ use auth::User;
 pub struct AppState {
     pub db: Mutex<Connection>,
     pub current_user: Mutex<Option<User>>,
+    pub data_dir: std::path::PathBuf,
 }
 
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data_dir)?;
-            let conn = db::open(&data_dir.join("gym.db"))?;
+            // Early versions used a placeholder app identifier; keep their data.
+            if let Err(e) = legacy::migrate_legacy_data(&data_dir) {
+                eprintln!("Could not copy the database from the old folder: {e}");
+            }
+            let conn = accounts::open_last(&data_dir)?;
             app.manage(AppState {
                 db: Mutex::new(conn),
                 current_user: Mutex::new(None),
+                data_dir: data_dir.clone(),
             });
             Ok(())
         })
@@ -55,6 +68,8 @@ fn main() {
             users::remove_receptionist,
             billing::get_member_billing,
             billing::add_subscription,
+            billing::list_member_subscriptions,
+            billing::void_subscription,
             classes::list_classes,
             classes::create_class,
             classes::update_class,
@@ -63,8 +78,6 @@ fn main() {
             classes::set_member_class,
             classes::current_class,
             club::update_club_name,
-            profile::get_profile,
-            profile::save_profile,
             prefs::get_theme,
             prefs::set_theme,
             finance::list_plans,
@@ -73,6 +86,18 @@ fn main() {
             finance::add_expense,
             finance::delete_expense,
             finance::report,
+            backup::backup_database,
+            backup::restore_database,
+            income::list_services,
+            income::add_service,
+            income::update_service_price,
+            income::set_service_active,
+            income::list_income,
+            income::add_income,
+            income::delete_income,
+            accounts::list_accounts,
+            accounts::create_account,
+            accounts::switch_account,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Gym Manager");

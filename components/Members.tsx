@@ -1,22 +1,22 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
-import { api, Billing, ClassInfo, Member, Plan } from "@/lib/api";
+import { api, Billing, ClassInfo, Member, Plan, SubscriptionRow } from "@/lib/api";
+import { useConfirm } from "@/lib/confirm";
 import { useI18n } from "@/lib/i18n";
 import { formatDate, toPersianDigits } from "@/lib/jalali";
-import { formatTime } from "@/lib/time";
 import { formatToman } from "@/lib/money";
-import { useErrorText } from "./common";
+import { fullName } from "@/lib/names";
+import { formatTime } from "@/lib/time";
+import { useAction, useErrorText } from "./common";
+import { useToast } from "./Toast";
+import { Select } from "./Select";
 import { PaymentPill } from "./Payment";
-
-/** The name without an empty last name or stray spaces. */
-export function fullName(first: string, last: string): string {
-  return [first, last].filter((p) => p && p.trim()).join(" ");
-}
 
 export function Members({ martialArts, manager }: { martialArts: boolean; manager: boolean }) {
   const { t } = useI18n();
   const errorText = useErrorText();
+  const run = useAction();
   const [members, setMembers] = useState<Member[]>([]);
   const [search, setSearch] = useState("");
   const [editing, setEditing] = useState<Member | "new" | null>(null);
@@ -43,12 +43,11 @@ export function Members({ martialArts, manager }: { martialArts: boolean; manage
   }
 
   async function toggleActive(m: Member) {
-    try {
-      await api.setMemberActive(m.id, !m.active);
-      await load(search);
-    } catch (e) {
-      setError(errorText(e));
-    }
+    const ok = await run(
+      () => api.setMemberActive(m.id, !m.active),
+      m.active ? "toast_member_deactivated" : "toast_member_activated",
+    );
+    if (ok) await load(search);
   }
 
   function closeForm() {
@@ -67,6 +66,7 @@ export function Members({ martialArts, manager }: { martialArts: boolean; manage
 
       {editing && (
         <MemberForm
+          key={editing === "new" ? "new" : editing.id}
           member={editing === "new" ? null : editing}
           martialArts={martialArts}
           manager={manager}
@@ -89,7 +89,7 @@ export function Members({ martialArts, manager }: { martialArts: boolean; manage
         <div className="list">
           {members.map((m) => (
             <div key={m.id} className="stack-item">
-              <div className="list-item">
+              <div className={`list-item ${m.active ? "" : "inactive"}`}>
                 <div>
                   <strong>{fullName(m.first_name, m.last_name)}</strong>{" "}
                   {m.is_guest && <span className="pill guest">{t("status_guest")}</span>}
@@ -138,6 +138,8 @@ function MemberForm({
 }) {
   const { t, lang } = useI18n();
   const errorText = useErrorText();
+  const run = useAction();
+  const toast = useToast();
   const isNew = member === null;
   const [first, setFirst] = useState(member?.first_name ?? "");
   const [last, setLast] = useState(member?.last_name ?? "");
@@ -151,6 +153,9 @@ function MemberForm({
   const [planKey, setPlanKey] = useState("public");
   const [months, setMonths] = useState(1);
 
+  // Set once the member has been created, so a retry never creates a second one.
+  const [createdId, setCreatedId] = useState<number | null>(null);
+
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -163,8 +168,9 @@ function MemberForm({
 
   const plan = plans.find((p) => p.key === planKey);
   const priceTotal = plan ? plan.price_toman * months : 0;
-  const showSubscription = isNew && martialArts && !guest;
+  const showSubscription = isNew && !guest;
   const showClass = isNew && martialArts && manager;
+  const created = createdId !== null;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -172,13 +178,9 @@ function MemberForm({
 
     if (member) {
       setBusy(true);
-      try {
-        await api.updateMember(member.id, first, last, guest);
-        onDone();
-      } catch (err) {
-        setError(errorText(err));
-        setBusy(false);
-      }
+      const ok = await run(() => api.updateMember(member.id, first, last, guest), "toast_member_saved");
+      if (ok) onDone();
+      else setBusy(false);
       return;
     }
 
@@ -188,16 +190,21 @@ function MemberForm({
     }
 
     setBusy(true);
-    let id: number;
-    try {
-      id = await api.createMember(first, last, guest);
-    } catch (err) {
-      setError(errorText(err));
-      setBusy(false);
-      return;
+    let id = createdId;
+    if (id === null) {
+      try {
+        id = await api.createMember(first, last, guest);
+        setCreatedId(id);
+      } catch (err) {
+        const msg = errorText(err);
+        setError(msg);
+        toast.error(msg);
+        setBusy(false);
+        return;
+      }
     }
 
-    // The member exists now; the extra steps are applied one by one.
+    // The member exists now; the extra steps run one by one and can be retried.
     try {
       if (showClass && classId !== "") {
         await api.setMemberClass(id, Number(classId));
@@ -205,9 +212,12 @@ function MemberForm({
       if (showSubscription && paidNow) {
         await api.addSubscription(id, months, planKey);
       }
+      toast.success(t("toast_member_saved"));
       onDone();
     } catch (err) {
-      setError(`${t("err_partial_member")} ${errorText(err)}`);
+      const msg = `${t("err_partial_member")} ${errorText(err)}`;
+      setError(msg);
+      toast.error(msg);
       setBusy(false);
     }
   }
@@ -226,6 +236,7 @@ function MemberForm({
             onChange={(e) => setFirst(e.target.value)}
             autoFocus
             required
+            disabled={created}
           />
         </div>
         <div className="field">
@@ -235,12 +246,18 @@ function MemberForm({
             className="input"
             value={last}
             onChange={(e) => setLast(e.target.value)}
+            disabled={created}
           />
         </div>
       </div>
 
       <label className="toggle">
-        <input type="checkbox" checked={guest} onChange={(e) => setGuest(e.target.checked)} />
+        <input
+          type="checkbox"
+          checked={guest}
+          disabled={created}
+          onChange={(e) => setGuest(e.target.checked)}
+        />
         <span>
           <strong>{t("guest_label")}</strong>
           <span className="muted small"> — {t("guest_hint")}</span>
@@ -250,20 +267,19 @@ function MemberForm({
       {showClass && (
         <div className="field">
           <label htmlFor="member-class">{t("class_for_member")}</label>
-          <select
-            id="member-class"
-            className="select"
-            value={classId}
-            onChange={(e) => setClassId(e.target.value)}
-          >
-            <option value="">{t("no_class")}</option>
-            {classes.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name} · {c.weekdays.map((d) => t(`day_${d}`)).join(t("list_sep"))}{" "}
-                {formatTime(c.start_time, lang)}
-              </option>
-            ))}
-          </select>
+          <Select
+              id="member-class"
+              value={classId}
+              ariaLabel={t("class_for_member")}
+              onChange={setClassId}
+              options={[
+                { value: "", label: t("no_class") },
+                ...classes.map((c) => ({
+                  value: String(c.id),
+                  label: `${c.name} · ${c.weekdays.map((d) => t(`day_${d}`)).join(t("list_sep"))} ${formatTime(c.start_time, lang)}`,
+                })),
+              ]}
+            />
         </div>
       )}
 
@@ -279,33 +295,26 @@ function MemberForm({
             <div className="grid-2">
               <div className="field">
                 <label htmlFor="member-plan">{t("subscription_plan")}</label>
-                <select
+                <Select
                   id="member-plan"
-                  className="select"
                   value={planKey}
-                  onChange={(e) => setPlanKey(e.target.value)}
-                >
-                  {plans.map((p) => (
-                    <option key={p.key} value={p.key}>
-                      {t(`plan_${p.key}`)}
-                    </option>
-                  ))}
-                </select>
+                  ariaLabel={t("subscription_plan")}
+                  onChange={setPlanKey}
+                  options={plans.map((p) => ({ value: p.key, label: t(`plan_${p.key}`) }))}
+                />
               </div>
               <div className="field">
                 <label htmlFor="member-months">{t("months")}</label>
-                <select
+                <Select
                   id="member-months"
-                  className="select"
-                  value={months}
-                  onChange={(e) => setMonths(Number(e.target.value))}
-                >
-                  {Array.from({ length: 24 }, (_, i) => i + 1).map((n) => (
-                    <option key={n} value={n}>
-                      {t("month_option", { n: lang === "fa" ? toPersianDigits(n) : String(n) })}
-                    </option>
-                  ))}
-                </select>
+                  value={String(months)}
+                  ariaLabel={t("months")}
+                  onChange={(v) => setMonths(Number(v))}
+                  options={Array.from({ length: 24 }, (_, i) => ({
+                    value: String(i + 1),
+                    label: t("month_option", { n: lang === "fa" ? toPersianDigits(i + 1) : String(i + 1) }),
+                  }))}
+                />
               </div>
               <div className="field wide">
                 <span className="label-text">{t("price_preview")}</span>
@@ -318,6 +327,7 @@ function MemberForm({
         </div>
       )}
 
+      {created && <p className="muted small">{t("member_saved_note")}</p>}
       {error && <p className="error">{error}</p>}
 
       <div className="row">
@@ -325,10 +335,88 @@ function MemberForm({
           {t("cancel")}
         </button>
         <button type="submit" className="btn btn-primary" disabled={busy}>
-          {t("save")}
+          {created ? t("retry") : t("save")}
         </button>
       </div>
     </form>
+  );
+}
+
+function SubscriptionHistory({
+  memberId,
+  manager,
+  version,
+  onChanged,
+}: {
+  memberId: number;
+  manager: boolean;
+  version: number;
+  onChanged: () => void;
+}) {
+  const { t, lang } = useI18n();
+  const errorText = useErrorText();
+  const confirm = useConfirm();
+  const run = useAction();
+  const [rows, setRows] = useState<SubscriptionRow[]>([]);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    api
+      .listMemberSubscriptions(memberId)
+      .then((r) => {
+        setRows(r);
+        setError("");
+      })
+      .catch((e) => setError(errorText(e)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [memberId, version]);
+
+  // Rows are newest first; only the newest sale that isn't voided can be voided.
+  const latestId = rows.find((r) => !r.voided)?.id;
+
+  async function voidIt(r: SubscriptionRow) {
+    if (!(await confirm(t("confirm_void_subscription"), t("void")))) return;
+    const ok = await run(() => api.voidSubscription(r.id), "toast_subscription_voided");
+    if (ok) onChanged();
+  }
+
+  return (
+    <div className="detail-block wide">
+      <div className="block-head">
+        <span className="block-title">{t("history_title")}</span>
+      </div>
+      {rows.length === 0 ? (
+        <p className="muted small">{t("no_subscriptions")}</p>
+      ) : (
+        <div className="history">
+          {rows.map((r) => (
+            <div key={r.id} className={`history-row ${r.voided ? "struck" : ""}`}>
+              <div>
+                <strong>
+                  {t(`plan_${r.plan_key}`)} · {t("month_option", { n: lang === "fa" ? toPersianDigits(r.months) : String(r.months) })}
+                </strong>{" "}
+                <span className="num">{r.amount > 0 ? formatToman(r.amount, lang) : ""}</span>
+                <div className="muted small">
+                  {formatDate(r.start_date, lang)} → {formatDate(r.end_date, lang)} ·{" "}
+                  {r.sold_by
+                    ? t("sold_on_by", { date: formatDate(r.sold_on, lang), name: r.sold_by })
+                    : t("sold_on", { date: formatDate(r.sold_on, lang) })}
+                </div>
+              </div>
+              <div className="actions">
+                {r.voided && <span className="pill off">{t("voided")}</span>}
+                {manager && r.id === latestId && (
+                  <button type="button" className="btn btn-small btn-danger" onClick={() => voidIt(r)}>
+                    {t("void")}
+                  </button>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      {error && <p className="error">{error}</p>}
+    </div>
   );
 }
 
@@ -343,12 +431,14 @@ function MemberDetails({
 }) {
   const { t, lang } = useI18n();
   const errorText = useErrorText();
+  const run = useAction();
   const [billing, setBilling] = useState<Billing | null>(null);
   const [classes, setClasses] = useState<ClassInfo[]>([]);
   const [plans, setPlans] = useState<Plan[]>([]);
   const [planKey, setPlanKey] = useState("public");
   const [months, setMonths] = useState(1);
   const [classId, setClassId] = useState<string>("");
+  const [historyVersion, setHistoryVersion] = useState(0);
   const [error, setError] = useState("");
 
   async function load() {
@@ -373,21 +463,22 @@ function MemberDetails({
 
   async function addSub(e: FormEvent) {
     e.preventDefault();
-    try {
-      await api.addSubscription(member.id, months, planKey);
+    const ok = await run(
+      () => api.addSubscription(member.id, months, planKey),
+      "toast_subscription_added",
+    );
+    if (ok) {
       await load();
-    } catch (err) {
-      setError(errorText(err));
+      setHistoryVersion((v) => v + 1);
     }
   }
 
   async function saveClass() {
-    try {
-      await api.setMemberClass(member.id, classId === "" ? null : Number(classId));
-      await load();
-    } catch (err) {
-      setError(errorText(err));
-    }
+    await run(
+      () => api.setMemberClass(member.id, classId === "" ? null : Number(classId)),
+      classId === "" ? "toast_class_removed" : "toast_class_assigned",
+    );
+    await load();
   }
 
   const num = (n: number) => (lang === "fa" ? toPersianDigits(n) : String(n));
@@ -411,33 +502,23 @@ function MemberDetails({
                 {t("ends_on", { date: formatDate(billing.end_date, lang) })}
               </p>
             )}
-            {martialArts && (
-              <form className="stack" onSubmit={addSub}>
+            {(<form className="stack" onSubmit={addSub}>
                 <div className="inline-form">
-                  <select
-                    className="select"
-                    aria-label={t("subscription_plan")}
+                  <Select
+                    ariaLabel={t("subscription_plan")}
                     value={planKey}
-                    onChange={(e) => setPlanKey(e.target.value)}
-                  >
-                    {plans.map((p) => (
-                      <option key={p.key} value={p.key}>
-                        {t(`plan_${p.key}`)}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    className="select"
-                    aria-label={t("months")}
-                    value={months}
-                    onChange={(e) => setMonths(Number(e.target.value))}
-                  >
-                    {Array.from({ length: 24 }, (_, i) => i + 1).map((n) => (
-                      <option key={n} value={n}>
-                        {t("month_option", { n: num(n) })}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setPlanKey}
+                    options={plans.map((p) => ({ value: p.key, label: t(`plan_${p.key}`) }))}
+                  />
+                  <Select
+                    ariaLabel={t("months")}
+                    value={String(months)}
+                    onChange={(v) => setMonths(Number(v))}
+                    options={Array.from({ length: 24 }, (_, i) => ({
+                      value: String(i + 1),
+                      label: t("month_option", { n: num(i + 1) }),
+                    }))}
+                  />
                 </div>
                 <span className="muted small">
                   {priceTotal > 0 ? formatToman(priceTotal, lang) : t("price_not_set")}
@@ -457,21 +538,19 @@ function MemberDetails({
             <span className="block-title">{t("class_assignment")}</span>
           </div>
           <div className="inline-form">
-            <select
-              className="select"
-              aria-label={t("class_assignment")}
+            <Select
+              ariaLabel={t("class_assignment")}
               value={classId}
               disabled={!manager}
-              onChange={(e) => setClassId(e.target.value)}
-            >
-              <option value="">{t("no_class")}</option>
-              {classes.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name} · {c.weekdays.map((d) => t(`day_${d}`)).join(t("list_sep"))}{" "}
-                  {formatTime(c.start_time, lang)}
-                </option>
-              ))}
-            </select>
+              onChange={setClassId}
+              options={[
+                { value: "", label: t("no_class") },
+                ...classes.map((c) => ({
+                  value: String(c.id),
+                  label: `${c.name} · ${c.weekdays.map((d) => t(`day_${d}`)).join(t("list_sep"))} ${formatTime(c.start_time, lang)}`,
+                })),
+              ]}
+            />
             {manager && (
               <button type="button" className="btn" onClick={saveClass}>
                 {t("save")}
@@ -480,6 +559,18 @@ function MemberDetails({
           </div>
           {!manager && <p className="muted small">{t("manager_only")}</p>}
         </div>
+      )}
+
+      {!member.is_guest && (
+        <SubscriptionHistory
+          memberId={member.id}
+          manager={manager}
+          version={historyVersion}
+          onChanged={() => {
+            load();
+            setHistoryVersion((v) => v + 1);
+          }}
+        />
       )}
 
       {error && <p className="error">{error}</p>}

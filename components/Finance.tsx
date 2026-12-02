@@ -1,19 +1,24 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
+import { useConfirm } from "@/lib/confirm";
 import { api, Expense, Report } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { currentJalali, jalaliMonthBounds, toIso } from "@/lib/period";
 import { formatToman } from "@/lib/money";
 import { num } from "@/lib/time";
 import { FA_MONTHS } from "@/lib/jalali";
-import { useErrorText } from "./common";
+import { useAction, useErrorText } from "./common";
+import { OtherIncome } from "./OtherIncome";
+import { Select } from "./Select";
 
 const CATEGORIES = ["rent", "salary", "equipment", "utilities", "other"];
 
 export function Finance() {
   const { t, lang } = useI18n();
   const errorText = useErrorText();
+  const confirm = useConfirm();
+  const run = useAction();
   const today = currentJalali();
   const [jy, setJy] = useState(today.jy);
   const [jm, setJm] = useState(today.jm);
@@ -22,7 +27,7 @@ export function Finance() {
   const [error, setError] = useState("");
   const [version, setVersion] = useState(0);
 
-  const bounds = jalaliMonthBounds(jy, jm);
+  const bounds = useMemo(() => jalaliMonthBounds(jy, jm), [jy, jm]);
 
   useEffect(() => {
     let cancelled = false;
@@ -43,13 +48,9 @@ export function Finance() {
   }, [bounds.from, bounds.to, version]);
 
   async function removeExpense(e: Expense) {
-    if (!window.confirm(t("confirm_delete_expense"))) return;
-    try {
-      await api.deleteExpense(e.id);
-      setVersion((v) => v + 1);
-    } catch (err) {
-      setError(errorText(err));
-    }
+    if (!(await confirm(t("confirm_delete_expense"), t("delete")))) return;
+    const ok = await run(() => api.deleteExpense(e.id), "toast_expense_deleted");
+    if (ok) setVersion((v) => v + 1);
   }
 
   const monthName = (m: number) => (lang === "fa" ? FA_MONTHS[m - 1] : t(`jmonth_${m}`));
@@ -59,20 +60,18 @@ export function Finance() {
       <div className="row">
         <h1>{t("accounting_title")}</h1>
         <div className="inline-form">
-          <select className="select" aria-label={t("month_label")} value={jm} onChange={(e) => setJm(Number(e.target.value))}>
-            {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
-              <option key={m} value={m}>
-                {monthName(m)}
-              </option>
-            ))}
-          </select>
-          <select className="select" aria-label={t("year_label")} value={jy} onChange={(e) => setJy(Number(e.target.value))}>
-            {[today.jy - 2, today.jy - 1, today.jy, today.jy + 1].map((y) => (
-              <option key={y} value={y}>
-                {num(y, lang)}
-              </option>
-            ))}
-          </select>
+          <Select
+            ariaLabel={t("month_label")}
+            value={String(jm)}
+            onChange={(v) => setJm(Number(v))}
+            options={Array.from({ length: 12 }, (_, i) => ({ value: String(i + 1), label: monthName(i + 1) }))}
+          />
+          <Select
+            ariaLabel={t("year_label")}
+            value={String(jy)}
+            onChange={(v) => setJy(Number(v))}
+            options={[today.jy - 2, today.jy - 1, today.jy, today.jy + 1].map((y) => ({ value: String(y), label: num(y, lang) }))}
+          />
         </div>
       </div>
 
@@ -138,6 +137,13 @@ export function Finance() {
         </>
       )}
 
+      <OtherIncome
+        from={bounds.from}
+        to={bounds.to}
+        version={version}
+        onChanged={() => setVersion((v) => v + 1)}
+      />
+
       <ExpenseForm
         from={bounds.from}
         to={bounds.to}
@@ -174,6 +180,7 @@ export function Finance() {
 function ExpenseForm({ from, to, onSaved }: { from: string; to: string; onSaved: () => void }) {
   const { t } = useI18n();
   const errorText = useErrorText();
+  const run = useAction();
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState("rent");
   const [amount, setAmount] = useState("");
@@ -188,20 +195,21 @@ function ExpenseForm({ from, to, onSaved }: { from: string; to: string; onSaved:
     e.preventDefault();
     setError("");
     setBusy(true);
-    try {
-      await api.addExpense({
-        spent_on: spentOn,
-        title,
-        category,
-        amount: Math.round(Number(amount)),
-      });
+    const ok = await run(
+      () =>
+        api.addExpense({
+          spent_on: spentOn,
+          title,
+          category,
+          amount: Math.round(Number(amount)),
+        }),
+      "toast_expense_added",
+    );
+    setBusy(false);
+    if (ok) {
       setTitle("");
       setAmount("");
       onSaved();
-    } catch (err) {
-      setError(errorText(err));
-    } finally {
-      setBusy(false);
     }
   }
 
@@ -215,13 +223,12 @@ function ExpenseForm({ from, to, onSaved }: { from: string; to: string; onSaved:
         </div>
         <div className="field">
           <label htmlFor="exp-category">{t("expense_category")}</label>
-          <select id="exp-category" className="select" value={category} onChange={(e) => setCategory(e.target.value)}>
-            {CATEGORIES.map((c) => (
-              <option key={c} value={c}>
-                {t(`cat_${c}`)}
-              </option>
-            ))}
-          </select>
+          <Select
+            id="exp-category"
+            value={category}
+            onChange={setCategory}
+            options={CATEGORIES.map((c) => ({ value: c, label: t(`cat_${c}`) }))}
+          />
         </div>
         <div className="field">
           <label htmlFor="exp-amount">{t("expense_amount")}</label>

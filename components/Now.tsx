@@ -5,7 +5,7 @@ import { api, CurrentClass } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { formatTime } from "@/lib/time";
 import { useErrorText } from "./common";
-import { PaymentPill } from "./Payment";
+import { RosterRow } from "./RosterRow";
 
 export function Now() {
   const { t, lang } = useI18n();
@@ -65,12 +65,7 @@ export function Now() {
           ) : (
             <div className="list">
               {data.roster.map((r) => (
-                <div key={r.member_id} className="list-item">
-                  <span>
-                    {r.first_name} {r.last_name}
-                  </span>
-                  <PaymentPill status={r.status} />
-                </div>
+                <RosterRow key={r.member_id} r={r} />
               ))}
             </div>
           )}

@@ -1,79 +1,70 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { getCurrentWindow, LogicalSize } from "@tauri-apps/api/window";
+import { useCallback, useEffect, useState } from "react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { LogicalSize } from "@tauri-apps/api/dpi";
 import { useI18n } from "@/lib/i18n";
 
+/**
+ * Switches between full screen and a normal window (button or F11).
+ * In a normal window the operating system's own title bar provides minimize, maximize and close.
+ */
 export function FullscreenToggle() {
   const { t } = useI18n();
-  const [fullscreen, setFullscreen] = useState(false);
+  const [full, setFull] = useState(true);
 
-  async function toggleFullscreen() {
-    const currentWindow = getCurrentWindow();
+  const sync = useCallback(async () => {
     try {
-      if (await currentWindow.isFullscreen()) {
-        await currentWindow.setFullscreen(false);
-        await currentWindow.setSize(new LogicalSize(1200, 800));
-        await currentWindow.center();
-        setFullscreen(false);
-      } else {
-        await currentWindow.setFullscreen(true);
-        setFullscreen(true);
-      }
+      setFull(await getCurrentWindow().isFullscreen());
     } catch (e) {
-      console.error("Fullscreen toggle failed:", e);
+      console.error("Could not read the window state:", e);
     }
-  }
-
-  useEffect(() => {
-    getCurrentWindow()
-      .isFullscreen()
-      .then(setFullscreen)
-      .catch((e) => console.error("Fullscreen state failed:", e));
-
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "F11") {
-        event.preventDefault();
-        void toggleFullscreen();
-      }
-    }
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const label = t(fullscreen ? "window_mode" : "full_screen");
+  const toggle = useCallback(async () => {
+    try {
+      const win = getCurrentWindow();
+      if (await win.isFullscreen()) {
+        await win.setFullscreen(false);
+        await win.setSize(new LogicalSize(1200, 800));
+        await win.center();
+        setFull(false);
+      } else {
+        await win.setFullscreen(true);
+        setFull(true);
+      }
+    } catch (e) {
+      console.error("Could not change the window mode:", e);
+    }
+  }, []);
+
+  useEffect(() => {
+    sync();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "F11") {
+        e.preventDefault();
+        toggle();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("resize", sync);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("resize", sync);
+    };
+  }, [sync, toggle]);
+
+  const label = full ? t("fullscreen_exit") : t("fullscreen_enter");
 
   return (
-    <button
-      type="button"
-      className="btn"
-      onClick={toggleFullscreen}
-      title={label}
-      aria-label={label}
-    >
-      {fullscreen ? (
-        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
-          <path
-            d="M8 3v5H3m18 0h-5V3M3 16h5v5m13-5h-5v5"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
+    <button type="button" className="icon-btn" onClick={toggle} title={`${label} (F11)`} aria-label={label}>
+      {full ? (
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M6 2v4H2M10 2v4h4M6 14v-4H2M10 14v-4h4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       ) : (
-        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
-          <path
-            d="M3 8V3h5m8 0h5v5M3 16v5h5m8 0h5v-5"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       )}
     </button>

@@ -3,12 +3,7 @@
 import { FormEvent, useState } from "react";
 import { api, ClubType, Lang } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
-
-function useErrorText() {
-  const { t } = useI18n();
-  return (e: unknown) =>
-    typeof e === "string" && e.startsWith("err_") ? t(e) : t("err_generic");
-}
+import { useErrorText } from "./common";
 
 export function LanguageStep({ onDone }: { onDone: () => void }) {
   const { t, setLang } = useI18n();
@@ -68,6 +63,7 @@ export function SetupWizard({ onDone }: { onDone: () => void }) {
   const [clubName, setClubName] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -96,21 +92,27 @@ export function SetupWizard({ onDone }: { onDone: () => void }) {
       return;
     }
     if (!clubType) return;
+    // Both password boxes must match before anything is saved.
+    if (password.length < 8) {
+      setError(t("err_password"));
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError(t("err_password_mismatch"));
+      return;
+    }
     setBusy(true);
     setError("");
     try {
-      await api.completeSetup({
-        club_type: clubType,
-        club_name: clubName,
-        username,
-        password,
-      });
+      await api.completeSetup({ club_type: clubType, club_name: clubName, username, password });
       onDone();
     } catch (err) {
       setError(errorText(err));
       setBusy(false);
     }
   }
+
+  const passwordsMatch = confirmPassword.length > 0 && confirmPassword === password;
 
   return (
     <main className="center">
@@ -176,6 +178,20 @@ export function SetupWizard({ onDone }: { onDone: () => void }) {
                 autoComplete="new-password"
               />
             </div>
+            <div className="field">
+              <label htmlFor="owner-password-2">{t("password_repeat")}</label>
+              <input
+                id="owner-password-2"
+                type="password"
+                className={`input ${passwordsMatch ? "input-ok" : ""}`}
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                autoComplete="new-password"
+              />
+              <span className={`small ${passwordsMatch ? "success" : "muted"}`}>
+                {passwordsMatch ? t("password_match") : t("password_hint")}
+              </span>
+            </div>
           </>
         )}
 
@@ -203,3 +219,4 @@ export function SetupWizard({ onDone }: { onDone: () => void }) {
     </main>
   );
 }
+

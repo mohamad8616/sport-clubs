@@ -23,6 +23,14 @@ export interface SetupInput {
   password: string;
 }
 
+export interface Profile {
+  full_name: string;
+  website: string;
+  email: string;
+  phone: string;
+  photo: string;
+}
+
 export interface Member {
   id: number;
   first_name: string;
@@ -194,6 +202,10 @@ export const api = {
 
   getTheme: () => invoke<string>("get_theme"),
   setTheme: (theme: string) => invoke<void>("set_theme", { theme }),
+
+  getProfile: () => invoke<Profile>("get_profile"),
+  saveProfile: (profile: Profile) =>
+    invoke<void>("save_profile", { input: profile }),
 
   backupDatabase: (dest: string) => invoke<void>("backup_database", { dest }),
   restoreDatabase: (src: string) => invoke<string>("restore_database", { src }),

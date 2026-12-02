@@ -26,6 +26,15 @@ pub fn init(conn: &Connection) -> Result<()> {
             created_at TEXT NOT NULL DEFAULT (datetime('now'))
          );
 
+         CREATE TABLE IF NOT EXISTS profile (
+            id        INTEGER PRIMARY KEY CHECK (id = 1),
+            full_name TEXT NOT NULL DEFAULT '',
+            website   TEXT NOT NULL DEFAULT '',
+            email     TEXT NOT NULL DEFAULT '',
+            phone     TEXT NOT NULL DEFAULT '',
+            photo     TEXT NOT NULL DEFAULT ''
+         );
+
          CREATE TABLE IF NOT EXISTS users (
             id            INTEGER PRIMARY KEY AUTOINCREMENT,
             username      TEXT NOT NULL UNIQUE COLLATE NOCASE,

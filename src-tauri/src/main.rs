@@ -14,6 +14,7 @@ mod jalali;
 mod legacy;
 mod members;
 mod prefs;
+mod profile;
 mod throttle;
 mod users;
 
@@ -80,6 +81,8 @@ fn main() {
             club::update_club_name,
             prefs::get_theme,
             prefs::set_theme,
+            profile::get_profile,
+            profile::save_profile,
             finance::list_plans,
             finance::update_plan_price,
             finance::list_expenses,

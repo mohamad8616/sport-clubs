@@ -96,7 +96,17 @@ The file `.github/workflows/build.yml` builds the Windows and Linux packages on 
 
 ## Windows 7
 
-The current version uses Tauri 2, which requires **Windows 10 or 11**. It cannot run on Windows 7 or 8.1. If some clubs still use Windows 7, the desktop shell would have to be rebuilt with an older framework. The screens and the backend code could mostly be reused, but that is a large change. Check the Windows versions of the clubs before deciding.
+The main version uses Tauri 2, which requires **Windows 10 or 11**. For Windows 7 (and 8 / 8.1) there is a separate build in the [`win7/`](win7/README.md) folder: an Electron 22 shell that loads the same screens (`out/`) and runs the same Rust backend as a sidecar process. It builds its own installers:
+
+```powershell
+pnpm build
+cd win7
+pnpm install
+pnpm dist          # dist\Gym-Manager-0.1.0-win7-x64-setup.exe
+pnpm dist:ia32     # dist\Gym-Manager-0.1.0-win7-ia32-setup.exe (32-bit Windows 7)
+```
+
+See [`win7/README.md`](win7/README.md) for details.
 
 ---
 

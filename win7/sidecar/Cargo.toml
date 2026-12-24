@@ -1,0 +1,26 @@
+[package]
+name = "gym-sidecar"
+version = "0.1.0"
+edition = "2021"
+description = "Backend process for the Windows 7 (Electron) build of Gym Manager. Reuses the Tauri backend modules over a JSON-lines stdio protocol."
+
+[[bin]]
+name = "gym-sidecar"
+path = "src/main.rs"
+
+[dependencies]
+# Local stand-in for the small part of `tauri` the backend modules use (State + #[tauri::command]).
+tauri = { package = "tauri-shim", path = "tauri-shim" }
+# Versions pinned to the 1.77-era set so the sidecar can be built with Rust 1.77.2
+# (the last toolchain whose MSVC standard library still runs on Windows 7).
+serde = { version = "=1.0.219", features = ["derive"] }
+serde_json = "=1.0.140"
+rusqlite = { version = "=0.32.1", features = ["bundled", "backup"] }
+argon2 = "=0.5.3"
+rand_core = { version = "=0.6.4", features = ["getrandom"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true

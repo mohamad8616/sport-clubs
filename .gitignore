@@ -42,6 +42,14 @@ coverage/
 /src-tauri/target/
 src-tauri/gen/schemas/
 
+# Windows 7 (Electron 22) build: win7/
+/win7/node_modules/
+/win7/dist/
+/win7/renderer/
+/win7/bin/
+/win7/sidecar/target/
+!/win7/build/
+
 # Rust
 **/*.rs.bk
 

@@ -1,0 +1,66 @@
+{
+  "name": "gym-manager-win7",
+  "productName": "Gym Manager",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Gym Manager for Windows 7 - Electron 22 shell around the shared screens (out/) and backend (sidecar)",
+  "main": "main.js",
+  "author": "Gym Manager",
+  "license": "MIT",
+  "scripts": {
+    "copy:renderer": "node scripts/copy-renderer.js",
+    "build:sidecar": "node scripts/build-sidecar.js x64",
+    "start": "node scripts/copy-renderer.js && node scripts/build-sidecar.js x64 && electron .",
+    "dist": "node scripts/copy-renderer.js && node scripts/build-sidecar.js x64 && electron-builder --win nsis --x64",
+    "dist:ia32": "node scripts/copy-renderer.js && node scripts/build-sidecar.js ia32 && electron-builder --win nsis --ia32"
+  },
+  "devDependencies": {
+    "electron": "22.3.27",
+    "electron-builder": "24.13.3"
+  },
+  "build": {
+    "appId": "com.mohamad8616.gymmanager",
+    "productName": "Gym Manager",
+    "asar": false,
+    "npmRebuild": false,
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "renderer/**/*",
+      "build/icon.ico",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "bin",
+        "to": "sidecar",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Gym Manager",
+      "artifactName": "Gym-Manager-${version}-win7-${arch}-setup.${ext}"
+    }
+  }
+}

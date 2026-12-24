@@ -1,0 +1,4 @@
+allowBuilds:
+  electron: true
+# pnpm 12 reads package settings from pnpm-workspace.yaml.
+# Electron's install script downloads the Electron 22.3.27 runtime, so it must be allowed to run.

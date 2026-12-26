@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, CheckIn as CheckInRow, Member } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { fullName } from "@/lib/names";
@@ -14,22 +14,36 @@ export function CheckIn() {
   const [members, setMembers] = useState<Member[]>([]);
   const [today, setToday] = useState<CheckInRow[]>([]);
   const [error, setError] = useState("");
+  const refreshSeq = useRef(0);
+  const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   async function refresh(q: string) {
+    const seq = ++refreshSeq.current;
     try {
       const [m, c] = await Promise.all([api.listMembers(q), api.listTodayCheckIns()]);
+      if (seq !== refreshSeq.current) return; // a newer search already finished
       setMembers(m.filter((x) => x.active));
       setToday(c);
       setError("");
     } catch (e) {
+      if (seq !== refreshSeq.current) return;
       setError(errorText(e));
     }
   }
 
   useEffect(() => {
     refresh("");
+    return () => {
+      if (searchTimer.current) clearTimeout(searchTimer.current);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  function onSearch(value: string) {
+    setSearch(value);
+    if (searchTimer.current) clearTimeout(searchTimer.current);
+    searchTimer.current = setTimeout(() => refresh(value), 150);
+  }
 
   async function checkIn(id: number) {
     const ok = await run(() => api.checkIn(id), "toast_checked_in");
@@ -44,10 +58,7 @@ export function CheckIn() {
         className="input"
         placeholder={t("search_members")}
         value={search}
-        onChange={(e) => {
-          setSearch(e.target.value);
-          refresh(e.target.value);
-        }}
+        onChange={(e) => onSearch(e.target.value)}
       />
 
       {error && <p className="error">{error}</p>}

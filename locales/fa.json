@@ -308,5 +308,18 @@
   "theme_ocean": "اقیانوس",
   "theme_forest": "جنگل",
   "theme_rose": "رز",
-  "theme_sand": "شنی"
+  "theme_sand": "شنی",
+  "profile_title": "پروفایل",
+  "profile_read_only": "فقط مدیر می‌تواند پروفایل را ویرایش کند.",
+  "profile_photo": "عکس پروفایل",
+  "choose_photo": "انتخاب عکس",
+  "remove_photo": "حذف عکس",
+  "profile_name": "نام و نام خانوادگی",
+  "profile_website": "وب‌سایت",
+  "profile_email": "ایمیل",
+  "profile_phone": "شماره تلفن",
+  "err_profile_name": "نام و نام خانوادگی باید حداکثر ۱۰۰ نویسه باشد.",
+  "err_email": "آدرس ایمیل معتبر نیست.",
+  "err_photo_type": "لطفاً یک فایل تصویری انتخاب کنید.",
+  "err_photo_too_big": "حجم عکس بیش از حد مجاز است. عکسی کمتر از ۲ مگابایت انتخاب کنید."
 }

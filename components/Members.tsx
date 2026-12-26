@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { api, Billing, ClassInfo, Member, Plan, SubscriptionRow } from "@/lib/api";
 import { useConfirm } from "@/lib/confirm";
 import { useI18n } from "@/lib/i18n";
@@ -22,24 +22,34 @@ export function Members({ martialArts, manager }: { martialArts: boolean; manage
   const [editing, setEditing] = useState<Member | "new" | null>(null);
   const [openId, setOpenId] = useState<number | null>(null);
   const [error, setError] = useState("");
+  const searchSeq = useRef(0);
+  const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   async function load(q: string) {
+    const seq = ++searchSeq.current;
     try {
-      setMembers(await api.listMembers(q));
+      const rows = await api.listMembers(q);
+      if (seq !== searchSeq.current) return; // a newer search already finished
+      setMembers(rows);
       setError("");
     } catch (e) {
+      if (seq !== searchSeq.current) return;
       setError(errorText(e));
     }
   }
 
   useEffect(() => {
     load("");
+    return () => {
+      if (searchTimer.current) clearTimeout(searchTimer.current);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function onSearch(value: string) {
     setSearch(value);
-    load(value);
+    if (searchTimer.current) clearTimeout(searchTimer.current);
+    searchTimer.current = setTimeout(() => load(value), 150);
   }
 
   async function toggleActive(m: Member) {

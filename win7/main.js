@@ -10,7 +10,7 @@
 //      - plugin:opener|*         -> Electron shell
 //      - plugin:window|*         -> Electron BrowserWindow
 
-const { app, BrowserWindow, Menu, dialog, ipcMain, protocol, shell } = require("electron");
+const { app, BrowserWindow, Menu, dialog, ipcMain, protocol, screen, shell } = require("electron");
 const { spawn } = require("child_process");
 const fs = require("fs");
 const path = require("path");
@@ -235,14 +235,18 @@ function handleWindow(cmd, args) {
       win.setFullScreen(Boolean(args.value));
       return null;
     case "plugin:window|set_size": {
-      // plugin-window wraps the size as Size { size: LogicalSize { type, width, height } }.
-      const value = args.value || {};
-      const size = value.size || value;
-      const width = Math.round(Number(size.width));
-      const height = Math.round(Number(size.height));
+      // Tauri serializes `new Size(new LogicalSize(w, h))` to `{ Logical: { width, height } }`,
+      // while plain LogicalSize objects use `{ type: "Logical", width, height }`. Accept all forms.
+      let v = args.value || {};
+      if (v.size && typeof v.size === "object") v = v.size;
+      let raw = v;
+      if (v.Logical && typeof v.Logical === "object") raw = v.Logical;
+      else if (v.Physical && typeof v.Physical === "object") raw = v.Physical;
+      const wa = screen.getDisplayMatching(win.getBounds()).workAreaSize;
+      const width = Math.min(Math.round(Number(raw.width)), wa.width - 32);
+      const height = Math.min(Math.round(Number(raw.height)), wa.height - 64);
       if (!(width > 0 && height > 0)) throw "err_generic";
-      if (size.type === "Physical") win.setSize(width, height);
-      else win.setContentSize(width, height);
+      win.setSize(width, height);
       return null;
     }
     case "plugin:window|center":
@@ -320,13 +324,27 @@ function registerAppProtocol() {
 // ---------------------------------------------------------------------------------------------
 
 function createWindow() {
+  // Fit inside the monitor's work area (screen minus taskbar). Without this, 1200x800 DIP on a
+  // 125%-scaled 1536x864 display becomes 1500x1000 physical pixels and pushes the right-hand
+  // title-bar buttons (minimize / maximize / close) off-screen.
+  const wa = screen.getPrimaryDisplay().workAreaSize;
+  const initWidth = Math.max(640, Math.min(1200, wa.width - 48));
+  const initHeight = Math.max(480, Math.min(800, wa.height - 80));
+
   mainWindow = new BrowserWindow({
-    width: 1200,
-    height: 800,
-    minWidth: 900,
-    minHeight: 600,
+    width: initWidth,
+    height: initHeight,
+    minWidth: Math.min(900, initWidth),
+    minHeight: Math.min(600, initHeight),
     title: APP_TITLE,
-    fullscreen: true,
+    // Normal framed window by default so the Windows title bar (minimize / maximize / close)
+    // is always visible. F11 or the in-app button switches to full screen.
+    // GYM_FULLSCREEN=1 starts in full screen instead.
+    fullscreen: process.env.GYM_FULLSCREEN === "1",
+    frame: true,
+    resizable: true,
+    minimizable: true,
+    maximizable: true,
     show: false,
     backgroundColor: "#111111",
     icon: path.join(__dirname, "build", "icon.ico"),
@@ -340,7 +358,10 @@ function createWindow() {
 
   // Keep the configured title; the page's <title> must not replace it.
   mainWindow.on("page-title-updated", (e) => e.preventDefault());
-  mainWindow.once("ready-to-show", () => mainWindow.show());
+  mainWindow.once("ready-to-show", () => {
+    mainWindow.center();
+    mainWindow.show();
+  });
   mainWindow.on("closed", () => {
     mainWindow = null;
   });
@@ -350,12 +371,24 @@ function createWindow() {
     return { action: "deny" };
   });
 
-  mainWindow.loadURL("app://localhost/index.html");
+  // In dev (`pnpm dev` in win7/), GYM_DEV_URL points to the Next.js dev server for hot reload;
+  // otherwise the packaged static export is served via app://.
+  mainWindow.loadURL(process.env.GYM_DEV_URL || "app://localhost/index.html");
 
   // Development smoke test (GYM_SMOKE=1): drives the IPC bridge from the renderer and quits.
   if (process.env.GYM_SMOKE) {
     mainWindow.webContents.once("did-finish-load", () => {
       require("./scripts/smoke")(mainWindow, app);
+    });
+  }
+
+  // Development helper (GYM_EVAL=<javascript>): runs a snippet in the renderer and logs the result.
+  if (process.env.GYM_EVAL) {
+    mainWindow.webContents.once("did-finish-load", () => {
+      mainWindow.webContents
+        .executeJavaScript(process.env.GYM_EVAL, true)
+        .then((r) => console.log("EVAL_RESULT " + JSON.stringify(r)))
+        .catch((e) => console.error("EVAL_FAILED " + ((e && e.message) || String(e))));
     });
   }
 }

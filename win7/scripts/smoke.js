@@ -20,10 +20,15 @@ const TEST = `
   try { await inv("void_subscription", { id: 999 }); out.errorPassthrough = null; }
   catch (e) { out.errorPassthrough = e; }
   out.fullscreenBefore = await inv("plugin:window|is_fullscreen", { label: "main" });
+  await inv("plugin:window|set_fullscreen", { label: "main", value: true });
+  await new Promise((r) => setTimeout(r, 400));
+  out.fullscreenMid = await inv("plugin:window|is_fullscreen", { label: "main" });
   await inv("plugin:window|set_fullscreen", { label: "main", value: false });
-  await inv("plugin:window|set_size", { label: "main", value: { size: { type: "Logical", width: 1200, height: 800 } } });
+  // Real @tauri-apps/api Size.toJSON() shape: { Logical: { width, height } } (no "type" field).
+  await inv("plugin:window|set_size", { label: "main", value: { Logical: { width: 1180, height: 760 } } });
   await inv("plugin:window|center", { label: "main" });
   out.fullscreenAfter = await inv("plugin:window|is_fullscreen", { label: "main" });
+  out.outerWidthAfterSetSize = window.outerWidth;
   out.href = location.href;
   out.title = document.title;
   return JSON.stringify(out);

@@ -10,6 +10,7 @@
   "scripts": {
     "copy:renderer": "node scripts/copy-renderer.js",
     "build:sidecar": "node scripts/build-sidecar.js x64",
+    "dev": "node scripts/dev.js",
     "start": "node scripts/copy-renderer.js && node scripts/build-sidecar.js x64 && electron .",
     "dist": "node scripts/copy-renderer.js && node scripts/build-sidecar.js x64 && electron-builder --win nsis --x64",
     "dist:ia32": "node scripts/copy-renderer.js && node scripts/build-sidecar.js ia32 && electron-builder --win nsis --ia32"

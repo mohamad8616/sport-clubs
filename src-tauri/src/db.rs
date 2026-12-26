@@ -13,6 +13,7 @@ pub fn open(path: &Path) -> Result<Connection> {
 pub fn init(conn: &Connection) -> Result<()> {
     conn.execute_batch(
         "PRAGMA foreign_keys = ON;
+         PRAGMA busy_timeout = 5000;
 
          CREATE TABLE IF NOT EXISTS settings (
             key   TEXT PRIMARY KEY,

@@ -303,9 +303,18 @@ fn main() {
         let cmd = request.get("cmd").and_then(Value::as_str).unwrap_or("");
         let args = request.get("args").cloned().unwrap_or_else(|| json!({}));
 
-        let response = match dispatch(cmd, &args, &state) {
-            Ok(data) => json!({"id": id, "ok": true, "data": data}),
-            Err(error) => json!({"id": id, "ok": false, "error": error}),
+        // Isolate panics to one request: in Tauri a panicking command thread does not kill the
+        // app, whereas here dispatch runs on the sidecar's single loop thread.
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            dispatch(cmd, &args, &state)
+        }));
+        let response = match result {
+            Ok(Ok(data)) => json!({"id": id, "ok": true, "data": data}),
+            Ok(Err(error)) => json!({"id": id, "ok": false, "error": error}),
+            Err(_) => {
+                eprintln!("command `{cmd}` panicked; continuing");
+                json!({"id": id, "ok": false, "error": "err_generic"})
+            }
         };
         if writeln!(stdout, "{response}").is_err() {
             break;

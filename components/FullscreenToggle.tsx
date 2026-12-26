@@ -11,7 +11,7 @@ import { useI18n } from "@/lib/i18n";
  */
 export function FullscreenToggle() {
   const { t } = useI18n();
-  const [full, setFull] = useState(true);
+  const [full, setFull] = useState(false);
 
   const sync = useCallback(async () => {
     try {

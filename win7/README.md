@@ -13,6 +13,7 @@ win7/
   preload.js              exposes window.__TAURI_INTERNALS__ so the existing @tauri-apps/api calls work as-is
   scripts/
     copy-renderer.js      copies ../out (Next export) to renderer/
+    dev.js                dev launcher (`pnpm dev`): Next dev server + Rust sidecar + Electron
     build-sidecar.js      builds the Rust sidecar with Rust 1.77.2 and copies it to bin/
     smoke.js              dev smoke test (GYM_SMOKE=1) that drives the IPC bridge from the renderer
   sidecar/
@@ -61,7 +62,44 @@ pnpm dist          # 64-bit: dist\Gym-Manager-0.1.0-win7-x64-setup.exe
 pnpm dist:ia32     # 32-bit: dist\Gym-Manager-0.1.0-win7-ia32-setup.exe
 ```
 
-`pnpm start` builds the renderer + sidecar and runs the app unpackaged for development.
+## Development (hot reload, like `pnpm tauri dev`)
+
+```powershell
+# From the project root:
+pnpm dev:win7
+
+# Or from win7/:
+pnpm install   # first time only
+pnpm dev
+```
+
+`pnpm dev` starts the Next.js dev server on `http://localhost:3000` (or reuses one already running),
+builds the Rust sidecar with Rust `1.77.2` (incremental, so repeat launches are fast), and opens the
+Electron 22 window pointed at that dev server. Frontend edits hot-reload in the window. Closing the
+Electron window also stops the Next.js dev server started by the script.
+
+- If you edit **Rust** code (`src-tauri/src/*.rs` or `win7/sidecar/`), stop and re-run `pnpm dev` to
+  rebuild and restart the sidecar (same as restarting `pnpm tauri dev` after Rust changes).
+- Do **not** run root `pnpm dev` on its own expecting a window: root `pnpm dev` only runs the Next.js
+  web server. Use `pnpm dev:win7` (or `win7/` `pnpm dev`) to get the desktop window.
+- `pnpm start` in `win7/` is the static-export alternative: it requires `pnpm build` in the root first
+  and serves `../out` via `app://localhost/` (no hot reload).
+- `GYM_NO_SANDBOX=1` passes `--no-sandbox` to Electron (only needed inside certain sandboxed shells).
+
+## Production-style local run (no hot reload)
+
+`pnpm start` (after `pnpm build` in the root) copies `../out` into `win7/renderer/` and serves it via
+`app://` from the Electron binary without installing anything.
+
+## Window behavior
+
+- Opens in a **normal framed window** with the native Windows title bar (minimize, maximize/restore,
+  close) always visible, centered on the primary monitor.
+- The initial size is `1200x800` (or smaller if the monitor's work area is smaller), so the caption
+  buttons never fall off-screen on high-DPI / scaled displays.
+- The in-app fullscreen button (and `F11` once inside the main app shell) switches between full
+  screen and the normal window. Exiting full screen restores the window size and centers it.
+- Set `GYM_FULLSCREEN=1` when launching to start in full screen instead (for kiosk-style use).
 
 If the Electron 22 download is slow, set `ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/`
 (and `ELECTRON_BUILDER_BINARIES_MIRROR=https://npmmirror.com/mirrors/electron-builder-binaries/`).
@@ -72,5 +110,6 @@ If the Electron 22 download is slow, set `ELECTRON_MIRROR=https://npmmirror.com/
 - Electron 22 is end-of-life and no longer receives security fixes. This build is meant for old
   offline machines; use the Tauri build on Windows 10/11 wherever possible.
 - `GYM_DATA_DIR=<folder>` overrides the data folder (handy for tests);
-  `GYM_SMOKE=1` runs the bridge smoke test and exits.
+  `GYM_SMOKE=1` runs the bridge smoke test and exits;
+  `GYM_FULLSCREEN=1` starts in full screen.
 - The sidecar binary is 32/64-bit specific, matching the installer architecture.

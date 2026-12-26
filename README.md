@@ -96,7 +96,15 @@ The file `.github/workflows/build.yml` builds the Windows and Linux packages on 
 
 ## Windows 7
 
-The main version uses Tauri 2, which requires **Windows 10 or 11**. For Windows 7 (and 8 / 8.1) there is a separate build in the [`win7/`](win7/README.md) folder: an Electron 22 shell that loads the same screens (`out/`) and runs the same Rust backend as a sidecar process. It builds its own installers:
+The main version uses Tauri 2, which requires **Windows 10 or 11**. For Windows 7 (and 8 / 8.1) there is a separate build in the [`win7/`](win7/README.md) folder: an Electron 22 shell that loads the same screens and runs the same Rust backend as a sidecar process.
+
+Run it in development with hot reload (equivalent to `pnpm tauri dev`):
+
+```powershell
+pnpm dev:win7          # from the project root; or `cd win7; pnpm dev`
+```
+
+Build its installers:
 
 ```powershell
 pnpm build

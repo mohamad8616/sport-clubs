@@ -308,5 +308,18 @@
   "theme_ocean": "Ocean",
   "theme_forest": "Forest",
   "theme_rose": "Rose",
-  "theme_sand": "Sand"
+  "theme_sand": "Sand",
+  "profile_title": "Profile",
+  "profile_read_only": "Only a manager can edit the profile.",
+  "profile_photo": "Profile photo",
+  "choose_photo": "Choose photo",
+  "remove_photo": "Remove photo",
+  "profile_name": "Full name",
+  "profile_website": "Website",
+  "profile_email": "Email",
+  "profile_phone": "Phone",
+  "err_profile_name": "Full name must be 100 characters or fewer.",
+  "err_email": "Enter a valid email address.",
+  "err_photo_type": "Please choose an image file.",
+  "err_photo_too_big": "The photo is too large. Choose an image smaller than 2 MB."
 }

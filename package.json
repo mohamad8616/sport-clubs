@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev -p 3000",
+    "dev:win7": "pnpm --dir win7 dev",
     "build": "next build",
     "tauri": "tauri"
   },

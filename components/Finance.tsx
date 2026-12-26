@@ -50,6 +50,9 @@ export function Finance() {
           s.amount,
         ]),
         ...expenses.map((e) => [t("expenses"), e.title, 1, e.amount]),
+        [t("products_title"), t("report_revenue"), report.product_sales_count, report.product_sales_total],
+        [t("products_title"), t("report_cogs"), "", report.product_cogs_total],
+        [t("products_title"), t("report_gross_profit"), "", report.product_profit_total],
         [t("net_profit"), "", report.sales_count, report.net],
       ];
       await saveCsvFile(
@@ -132,6 +135,14 @@ export function Finance() {
               <span className="muted small">{t("sales_count", { n: num(report.sales_count, lang) })}</span>
             </div>
             <div className="stat">
+              <span className="stat-label">{t("report_revenue")}</span>
+              <span className="stat-value">{formatToman(report.product_sales_total, lang)}</span>
+              <span className="muted small">
+                {t("report_cogs")}: {formatToman(report.product_cogs_total, lang)} ·{" "}
+                {t("report_gross_profit")}: {formatToman(report.product_profit_total, lang)}
+              </span>
+            </div>
+            <div className="stat">
               <span className="stat-label">{t("expenses")}</span>
               <span className="stat-value">{formatToman(report.expense_total, lang)}</span>
             </div>
@@ -179,6 +190,36 @@ export function Finance() {
                 </table>
               )}
             </div>
+          </div>
+
+          <div className="panel">
+            <h2 className="subtitle">{t("finance_product_panel")}</h2>
+            <p className="muted small">{t("finance_product_note")}</p>
+            <table className="table">
+              <tbody>
+                <tr>
+                  <td>{t("report_revenue")}</td>
+                  <td className="muted small">
+                    {t("sales_count", { n: num(report.product_sales_count, lang) })}
+                  </td>
+                  <td className="num">{formatToman(report.product_sales_total, lang)}</td>
+                </tr>
+                <tr>
+                  <td>{t("report_cogs")}</td>
+                  <td />
+                  <td className="num">{formatToman(report.product_cogs_total, lang)}</td>
+                </tr>
+                <tr>
+                  <td>
+                    <strong>{t("report_gross_profit")}</strong>
+                  </td>
+                  <td />
+                  <td className="num">
+                    <strong>{formatToman(report.product_profit_total, lang)}</strong>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
           </div>
         </>
       )}

@@ -127,6 +127,93 @@ pub fn init(conn: &Connection) -> Result<()> {
          INSERT OR IGNORE INTO plans (key, price_toman)
             VALUES ('public', 0), ('half_vip', 0), ('vip', 0);
 
+         -- ===== Product sales & inventory (perpetual moving-average inventory) =====
+         CREATE TABLE IF NOT EXISTS products (
+            id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            name        TEXT NOT NULL,
+            category    TEXT NOT NULL DEFAULT 'other',
+            unit        TEXT NOT NULL DEFAULT '',
+            barcode     TEXT NOT NULL DEFAULT '',
+            sale_price  INTEGER NOT NULL DEFAULT 0 CHECK (sale_price >= 0),
+            min_stock   INTEGER NOT NULL DEFAULT 0 CHECK (min_stock >= 0),
+            stock_qty   INTEGER NOT NULL DEFAULT 0,
+            stock_value INTEGER NOT NULL DEFAULT 0,
+            active      INTEGER NOT NULL DEFAULT 1,
+            created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+         );
+
+         CREATE TABLE IF NOT EXISTS product_purchases (
+            id           INTEGER PRIMARY KEY AUTOINCREMENT,
+            purchased_on TEXT NOT NULL,
+            supplier     TEXT NOT NULL DEFAULT '',
+            reference    TEXT NOT NULL DEFAULT '',
+            extra_cost   INTEGER NOT NULL DEFAULT 0 CHECK (extra_cost >= 0),
+            note         TEXT NOT NULL DEFAULT '',
+            items_total  INTEGER NOT NULL DEFAULT 0,
+            total_cost   INTEGER NOT NULL DEFAULT 0,
+            created_at   TEXT NOT NULL DEFAULT (datetime('now')),
+            created_by   INTEGER,
+            voided_at    TEXT,
+            voided_by    INTEGER
+         );
+
+         CREATE TABLE IF NOT EXISTS product_purchase_items (
+            id           INTEGER PRIMARY KEY AUTOINCREMENT,
+            purchase_id  INTEGER NOT NULL REFERENCES product_purchases(id) ON DELETE CASCADE,
+            product_id   INTEGER NOT NULL REFERENCES products(id),
+            product_name TEXT NOT NULL DEFAULT '',
+            quantity     INTEGER NOT NULL CHECK (quantity > 0),
+            unit_cost    INTEGER NOT NULL CHECK (unit_cost >= 0),
+            extra_alloc  INTEGER NOT NULL DEFAULT 0,
+            line_total   INTEGER NOT NULL DEFAULT 0
+         );
+
+         CREATE TABLE IF NOT EXISTS product_sales (
+            id            INTEGER PRIMARY KEY AUTOINCREMENT,
+            sold_on       TEXT NOT NULL,
+            member_id     INTEGER REFERENCES members(id),
+            customer_name TEXT NOT NULL DEFAULT '',
+            subtotal      INTEGER NOT NULL DEFAULT 0,
+            discount      INTEGER NOT NULL DEFAULT 0 CHECK (discount >= 0),
+            total         INTEGER NOT NULL DEFAULT 0,
+            note          TEXT NOT NULL DEFAULT '',
+            created_at    TEXT NOT NULL DEFAULT (datetime('now')),
+            created_by    INTEGER,
+            voided_at     TEXT,
+            voided_by     INTEGER
+         );
+
+         CREATE TABLE IF NOT EXISTS product_sale_items (
+            id           INTEGER PRIMARY KEY AUTOINCREMENT,
+            sale_id      INTEGER NOT NULL REFERENCES product_sales(id) ON DELETE CASCADE,
+            product_id   INTEGER NOT NULL REFERENCES products(id),
+            product_name TEXT NOT NULL DEFAULT '',
+            quantity     INTEGER NOT NULL CHECK (quantity > 0),
+            unit_price   INTEGER NOT NULL CHECK (unit_price >= 0),
+            line_total   INTEGER NOT NULL DEFAULT 0,
+            unit_cost    INTEGER NOT NULL DEFAULT 0,
+            cogs         INTEGER NOT NULL DEFAULT 0
+         );
+
+         -- One row per inventory movement, rebuilt in date order whenever stock changes.
+         CREATE TABLE IF NOT EXISTS stock_movements (
+            id            INTEGER PRIMARY KEY AUTOINCREMENT,
+            product_id    INTEGER NOT NULL REFERENCES products(id),
+            moved_on      TEXT NOT NULL,
+            kind          TEXT NOT NULL,
+            ref_id        INTEGER NOT NULL,
+            qty_delta     INTEGER NOT NULL,
+            value_delta   INTEGER NOT NULL,
+            unit_cost     INTEGER NOT NULL DEFAULT 0,
+            balance_qty   INTEGER NOT NULL,
+            balance_value INTEGER NOT NULL
+         );
+
+         CREATE INDEX IF NOT EXISTS idx_products_name ON products(name);
+         CREATE INDEX IF NOT EXISTS idx_product_purchases_date ON product_purchases(purchased_on);
+         CREATE INDEX IF NOT EXISTS idx_product_sales_date ON product_sales(sold_on);
+         CREATE INDEX IF NOT EXISTS idx_stock_movements_product ON stock_movements(product_id, id);
+
          -- Upgrade: classes created before multi-day support get their day copied over.
          INSERT INTO class_days (class_id, weekday)
             SELECT c.id, c.weekday FROM classes c
@@ -183,6 +270,23 @@ mod tests {
         }
         let plans: i64 = conn.query_row("SELECT COUNT(*) FROM plans", [], |r| r.get(0)).unwrap();
         assert_eq!(plans, 3);
+        for table in [
+            "products",
+            "product_purchases",
+            "product_purchase_items",
+            "product_sales",
+            "product_sale_items",
+            "stock_movements",
+        ] {
+            let found: i64 = conn
+                .query_row(
+                    "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?1",
+                    [table],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert_eq!(found, 1, "{table}");
+        }
     }
 
     #[test]

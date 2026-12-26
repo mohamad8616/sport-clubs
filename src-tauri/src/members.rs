@@ -46,6 +46,8 @@ pub struct DashboardSummary {
     pub today_sales_count: i64,
     pub today_income: i64,
     pub today_other_income: i64,
+    pub today_product_sales: i64,
+    pub today_product_profit: i64,
     pub today_expenses: i64,
     pub today_net: i64,
 }
@@ -336,18 +338,21 @@ pub fn dashboard_summary(days: Option<i64>, state: State<AppState>) -> Result<Da
         .map_err(err)?;
 
     // Financial figures are only returned to managers (the same rule as the Finance screen).
-    let (sales, income, other, expenses, net) = if user.role == "owner" || user.role == "manager" {
-        let rep = crate::finance::build_report(&conn, &today, &today)?;
-        (
-            rep.sales_count,
-            rep.income_total,
-            rep.other_income_total,
-            rep.expense_total,
-            rep.net,
-        )
-    } else {
-        (0, 0, 0, 0, 0)
-    };
+    let (sales, income, other, product_sales, product_profit, expenses, net) =
+        if user.role == "owner" || user.role == "manager" {
+            let rep = crate::finance::build_report(&conn, &today, &today)?;
+            (
+                rep.sales_count,
+                rep.income_total,
+                rep.other_income_total,
+                rep.product_sales_total,
+                rep.product_profit_total,
+                rep.expense_total,
+                rep.net,
+            )
+        } else {
+            (0, 0, 0, 0, 0, 0, 0)
+        };
 
     Ok(DashboardSummary {
         total_members,
@@ -357,6 +362,8 @@ pub fn dashboard_summary(days: Option<i64>, state: State<AppState>) -> Result<Da
         today_sales_count: sales,
         today_income: income,
         today_other_income: other,
+        today_product_sales: product_sales,
+        today_product_profit: product_profit,
         today_expenses: expenses,
         today_net: net,
     })

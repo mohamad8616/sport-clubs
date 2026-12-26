@@ -94,14 +94,24 @@ export const HELP: Record<Lang, HelpSection[]> = {
       ],
     },
     {
-      title: "12. Backup and restore (manager)",
+      title: "12. Product sales and inventory",
+      paragraphs: [
+        "Open \"Product sales\" in the sidebar. Managers first add the products they sell (drinks, sportswear, sports equipment, supplements and other goods) in \"Products & stock\", with a category, unit, sale price and optional barcode and low-stock alert level.",
+        "In \"Wholesale purchases\" (managers) record what you bought from suppliers: date, supplier, invoice number, items with quantity and unit cost, and any freight or other purchase costs. The extra costs are added to the cost of the goods and shared across the items by value. Inventory is an asset: purchases increase stock and inventory value, and are not recorded as expenses.",
+        "In \"Sell products\" (all staff) choose a product, quantity and price, add one or more items to the sale, optionally pick a member or type a customer name, apply a discount and complete the sale. Stock is reduced automatically, cost of goods sold is calculated with the moving weighted average method, and a printable sales receipt opens. The same product cannot be sold below zero stock.",
+        "Each sale can be voided by a manager from \"Sales history\"; the stock returns to the warehouse and the revenue is reversed. A purchase can only be voided while its goods have not been sold. If a purchase is entered with an earlier date, costs are recalculated automatically.",
+        "\"Inventory report\" shows product revenue, cost of goods sold, gross profit, purchases, current inventory value at cost and at sale price, sales by product, and low-stock or out-of-stock items. The monthly Accounting report includes product gross profit in net profit, and each product has a \"Stock card\" showing every purchase and sale with its running balance.",
+      ],
+    },
+    {
+      title: "13. Backup and restore (manager)",
       paragraphs: [
         "Open \"Backup & restore\" in the sidebar. In the \"Get a backup of data\" card, press \"Create backup\" and choose where to save the `.db` file. Keep the file on a USB drive or another disk, not only on this computer.",
         "In the \"Restore from a backup file\" card, press \"Restore from backup\" and choose a `.db` backup file. It replaces the current data of the open club. Before it does, the current data is copied automatically into the app folder. After a restore, sign in again.",
       ],
     },
     {
-      title: "13. Problems",
+      title: "14. Problems",
       items: [
         "The app does not open: restart the computer and try again. If it still fails, send the message shown to the developer (see About).",
         "A name or price looks wrong: check the member's details, or Settings → Services and prices.",
@@ -195,14 +205,24 @@ export const HELP: Record<Lang, HelpSection[]> = {
       ],
     },
     {
-      title: "۱۲. پشتیبان‌گیری و بازیابی (مدیر)",
+      title: "۱۲. فروش محصولات و انبار",
+      paragraphs: [
+        "«فروش محصولات» را در منوی کناری باز کنید. مدیر ابتدا کالاهایی را که می‌فروشید (نوشیدنی، پوشاک ورزشی، وسایل ورزشی، مکمل و سایر کالاها) در بخش «کالاها و موجودی» با دسته‌بندی، واحد، قیمت فروش و در صورت نیاز بارکد و حد هشدار موجودی ثبت می‌کند.",
+        "در بخش «خرید عمده» (مدیر) خریدهای خود از تأمین‌کننده را ثبت کنید: تاریخ، تأمین‌کننده، شماره فاکتور، اقلام با تعداد و بهای واحد و هزینه حمل یا سایر هزینه‌های خرید. این هزینه‌های اضافه به بهای کالا افزوده و به نسبت ارزش میان اقلام تقسیم می‌شوند. موجودی انبار یک دارایی است: خریدها موجودی و ارزش انبار را افزایش می‌دهند و هزینه محسوب نمی‌شوند.",
+        "در بخش «فروش محصولات» (همه کارکنان) کالا، تعداد و قیمت را انتخاب کنید، یک یا چند قلم را به فروش اضافه کنید، در صورت نیاز عضو را انتخاب کنید یا نام مشتری را بنویسید، تخفیف بدهید و فروش را ثبت کنید. موجودی خودکار کم می‌شود، بهای تمام‌شده کالای فروش‌رفته با روش میانگین موزون متحرک محاسبه می‌شود و رسید فروش قابل چاپ باز می‌شود. فروش بیش از موجودی ممکن نیست.",
+        "مدیر می‌تواند هر فروش را از «سابقه فروش» باطل کند؛ کالا به انبار برمی‌گردد و درآمد برگشت می‌خورد. خرید تنها زمانی قابل باطل کردن است که کالاهای آن فروخته نشده باشند. اگر خرید با تاریخ قدیمی‌تر ثبت شود، بهای تمام‌شده به‌طور خودکار دوباره محاسبه می‌شود.",
+        "«گزارش انبار و سود» درآمد محصولات، بهای تمام‌شده کالای فروش‌رفته، سود ناخالص، خریدهای دوره، ارزش فعلی موجودی به بهای تمام‌شده و به قیمت فروش، فروش به تفکیک کالا و کالاهای کم‌موجود یا ناموجود را نشان می‌دهد. گزارش ماهانه حسابداری سود ناخالص محصولات را در سود خالص منظور می‌کند و هر کالا «کارت کالا» با تمام خریدها و فروش‌ها و مانده آن دارد.",
+      ],
+    },
+    {
+      title: "۱۳. پشتیبان‌گیری و بازیابی (مدیر)",
       paragraphs: [
         "«پشتیبان‌گیری و بازیابی» را در منوی کناری باز کنید. در بخش «گرفتن نسخه پشتیبان از اطلاعات» روی «ساخت نسخه پشتیبان» بزنید و محل ذخیره فایل `.db` را انتخاب کنید. فایل را روی فلش یا دیسک دیگری نگه دارید، نه فقط روی همین کامپیوتر.",
         "در بخش «بازیابی اطلاعات از فایل پشتیبان» روی «بازیابی از نسخه پشتیبان» بزنید و فایل `.db` پشتیبان را انتخاب کنید تا جایگزین اطلاعات فعلی باشگاه باز شود. پیش از آن، اطلاعات فعلی به‌طور خودکار در پوشه برنامه کپی می‌شود. پس از بازیابی دوباره وارد شوید.",
       ],
     },
     {
-      title: "۱۳. مشکلات",
+      title: "۱۴. مشکلات",
       items: [
         "برنامه باز نمی‌شود: کامپیوتر را دوباره راه‌اندازی کنید. اگر باز هم خطا داد، پیام نمایش‌داده‌شده را برای سازنده بفرستید (در بخش «درباره سازنده»).",
         "نام یا قیمتی اشتباه است: جزئیات عضو، یا تنظیمات → خدمات و قیمت‌ها را بررسی کنید.",

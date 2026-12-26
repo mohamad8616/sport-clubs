@@ -10,6 +10,7 @@ import { Shell, View } from "@/components/Shell";
 import { Dashboard } from "@/components/Dashboard";
 import { Members } from "@/components/Members";
 import { CheckIn } from "@/components/CheckIn";
+import { Products } from "@/components/Products";
 import { Now } from "@/components/Now";
 import { Classes } from "@/components/Classes";
 import { Finance } from "@/components/Finance";
@@ -26,7 +27,7 @@ const VIEW_KEY = "gym:last-view";
 
 function allowedViews(user: User, martialArts: boolean): View[] {
   const manager = user.role === "owner" || user.role === "manager";
-  const out: View[] = ["home", "members", "checkin"];
+  const out: View[] = ["home", "members", "checkin", "products"];
   if (martialArts) out.push("now", "classes");
   if (manager) out.push("accounting", "staff");
   out.push("profile");
@@ -174,6 +175,7 @@ function App() {
         <Members martialArts={martialArts} manager={manager} clubName={clubName} />
       )}
       {view === "checkin" && <CheckIn />}
+      {view === "products" && <Products manager={manager} clubName={clubName} />}
       {view === "now" && martialArts && <Now />}
       {view === "classes" && martialArts && <Classes manager={manager} />}
       {view === "accounting" && manager && <Finance />}

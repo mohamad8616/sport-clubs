@@ -53,6 +53,8 @@ mod legacy;
 mod members;
 #[path = "../../../src-tauri/src/prefs.rs"]
 mod prefs;
+#[path = "../../../src-tauri/src/products.rs"]
+mod products;
 #[path = "../../../src-tauri/src/profile.rs"]
 mod profile;
 #[path = "../../../src-tauri/src/throttle.rs"]
@@ -249,6 +251,44 @@ fn dispatch(cmd: &str, args: &Value, state: &AppState) -> Result<Value, String> 
         )?),
         "add_income" => out(income::add_income(arg(args, &["input"])?, s)?),
         "delete_income" => out(income::delete_income(arg(args, &["id"])?, s)?),
+
+        // ---- product sales & inventory ----
+        "list_products" => out(products::list_products(s)?),
+        "create_product" => out(products::create_product(arg(args, &["input"])?, s)?),
+        "update_product" => out(products::update_product(
+            arg(args, &["id"])?,
+            arg(args, &["input"])?,
+            s,
+        )?),
+        "set_product_active" => out(products::set_product_active(
+            arg(args, &["id"])?,
+            arg(args, &["active"])?,
+            s,
+        )?),
+        "add_product_purchase" => out(products::add_product_purchase(arg(args, &["input"])?, s)?),
+        "void_product_purchase" => out(products::void_product_purchase(arg(args, &["id"])?, s)?),
+        "list_product_purchases" => out(products::list_product_purchases(
+            arg(args, &["from"])?,
+            arg(args, &["to"])?,
+            s,
+        )?),
+        "add_product_sale" => out(products::add_product_sale(arg(args, &["input"])?, s)?),
+        "void_product_sale" => out(products::void_product_sale(arg(args, &["id"])?, s)?),
+        "list_product_sales" => out(products::list_product_sales(
+            arg(args, &["from"])?,
+            arg(args, &["to"])?,
+            s,
+        )?),
+        "get_product_sale" => out(products::get_product_sale(arg(args, &["id"])?, s)?),
+        "product_report" => out(products::product_report(
+            arg(args, &["from"])?,
+            arg(args, &["to"])?,
+            s,
+        )?),
+        "list_stock_movements" => out(products::list_stock_movements(
+            arg(args, &["productId", "product_id"])?,
+            s,
+        )?),
 
         other => Err(format!("unknown command: {other}")),
     }

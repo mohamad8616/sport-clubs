@@ -34,6 +34,48 @@ function buildTest(tmpDir) {
   out.csvPath = tmpDir + "/smoke-export.csv";
   await inv("export_text_file", { dest: out.csvPath, content: "Name\\nAli\\n" });
 
+  // Product sales & inventory: purchase (with freight), sale (with discount), report, stock card, void.
+  const now = new Date();
+  const today = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0") + "-" + String(now.getDate()).padStart(2, "0");
+  const productId = await inv("create_product", {
+    input: { name: "Smoke Water", category: "beverage", unit: "bottle", barcode: "", sale_price: 15000, min_stock: 2 },
+  });
+  await inv("add_product_purchase", {
+    input: {
+      purchased_on: today, supplier: "Smoke Supplier", reference: "INV-1", extra_cost: 1000, note: "",
+      items: [{ product_id: productId, quantity: 5, unit_cost: 8000 }],
+    },
+  });
+  const smokeSaleId = await inv("add_product_sale", {
+    input: {
+      sold_on: today, member_id: id, customer_name: "", discount: 1000, note: "",
+      items: [{ product_id: productId, quantity: 2, unit_price: 15000 }],
+    },
+  });
+  const smokeSale = await inv("get_product_sale", { id: smokeSaleId });
+  const smokeProducts = await inv("list_products");
+  const smokeProduct = smokeProducts.find((p) => p.id === productId);
+  out.product = {
+    stock: smokeProduct.stock_qty,
+    stockValue: smokeProduct.stock_value,
+    avgCost: smokeProduct.avg_cost,
+    saleTotal: smokeSale.total,
+    saleCogs: smokeSale.cogs,
+    saleProfit: smokeSale.profit,
+    movements: (await inv("list_stock_movements", { productId })).length,
+    report: await inv("product_report", { from: today, to: today }),
+  };
+  out.productReportOk =
+    smokeProduct.stock_qty === 3 &&
+    smokeProduct.stock_value === 24600 &&
+    smokeSale.total === 29000 &&
+    smokeSale.cogs === 16400 &&
+    smokeSale.profit === 12600 &&
+    out.product.movements === 2 &&
+    out.product.report.inventory_value === 24600;
+  await inv("void_product_sale", { id: smokeSaleId });
+  out.productVoidRestored = (await inv("list_products")).find((p) => p.id === productId).stock_qty === 5;
+
   try { await inv("void_subscription", { id: 999 }); out.errorPassthrough = null; }
   catch (e) { out.errorPassthrough = e; }
   out.fullscreenBefore = await inv("plugin:window|is_fullscreen", { label: "main" });

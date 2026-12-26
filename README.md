@@ -8,7 +8,8 @@ An offline desktop program for gym and martial arts clubs. It runs on Windows an
 - **Check-in:** once per member per day. Press Enter to check in the first match immediately and keep the cursor in the search box.
 - **Classes (martial arts clubs):** several days per class, any start and end time, a "Current class" page that shows who is in the class now.
 - **Other income:** private classes, tips and other services, with prices set by the manager.
-- **Accounting (managers):** monthly report in the Jalali calendar: income, expenses by category, net profit, plus CSV report export.
+- **Product sales & inventory:** sell drinks, sportswear, sports equipment and other goods at the counter. Managers keep the product catalogue (category, unit, sale price, barcode, low-stock alert) and record wholesale purchases with freight/other purchase costs. Stock is tracked with a perpetual inventory ledger using the moving weighted average cost method: purchases capitalise into inventory (an asset), sales recognise revenue net of discount and cost of goods sold, and each sale prints a receipt. Includes voiding with stock reversal, a per-product stock card, low-stock alerts and an inventory / gross-profit report with CSV export. Receptionists can sell products but do not see cost or profit figures.
+- **Accounting (managers):** monthly report in the Jalali calendar: subscription and other income, product sales revenue and cost of goods sold (gross profit), expenses by category, net profit, plus CSV report export.
 - **Staff accounts and passwords:** receptionists can register members and check in, but cannot see accounting. Everyone can change their own password in Settings; managers can reset receptionist passwords in Staff.
 - **Backup & restore section:** a dedicated sidebar page (managers only) with separate **Get a backup of data** and **Restore from a backup file** cards. One `.db` file holds all the data of a club.
 - **Several clubs:** each club has its own database, so creating a new club never changes another.
@@ -169,7 +170,7 @@ src-tauri/tauri.conf.json   app name, window and bundle settings
 
 - Passwords are stored as Argon2 hashes, never as plain text.
 - After 5 wrong passwords an account is locked for 1 minute, and each further mistake doubles the wait (up to 15 minutes). The counter survives restarts.
-- Only managers can change prices, void subscriptions, manage staff, see accounting, or create backups. The checks are made in the Rust backend, not only on the screens.
+- Only managers can change prices, void subscriptions, manage staff, see accounting or product costs/profits, manage the product catalogue and wholesale purchases, or create backups. Receptionists can sell products and subscriptions. The checks are made in the Rust backend, not only on the screens.
 - Users can change their own password in Settings with their current password. Managers can reset receptionist passwords in Staff. There is no automatic reset for a forgotten owner password: keep a backup, and keep the owner's password safe.
 
 ## Licence

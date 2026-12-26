@@ -277,6 +277,148 @@ def main():
         call("delete_expense", id=eid)
         assert len(call("list_expenses", **{"from": today, "to": today})) == 0
 
+        # ---- product sales & inventory ----
+        base_rep = call("report", **{"from": today, "to": today})
+        base_net = base_rep["net"]
+        p1 = call("create_product", input={"name": "Water 500ml", "category": "beverage", "unit": "bottle", "barcode": "6260001", "sale_price": 10000, "min_stock": 3})
+        p2 = call("create_product", input={"name": "Sports Towel", "category": "sportswear", "unit": "pcs", "barcode": "", "sale_price": 250000, "min_stock": 1})
+        p3 = call("create_product", input={"name": "Jump Rope", "category": "equipment", "unit": "pcs", "barcode": "", "sale_price": 180000, "min_stock": 0})
+        call("update_product", id=p3, input={"name": "Jump Rope Pro", "category": "equipment", "unit": "pcs", "barcode": "JR-1", "sale_price": 190000, "min_stock": 0})
+        call_err("err_product_name", "create_product", input={"name": " ", "category": "beverage", "unit": "pcs", "sale_price": 100, "min_stock": 0})
+        call_err("err_product_category", "create_product", input={"name": "X", "category": "food", "unit": "pcs", "sale_price": 100, "min_stock": 0})
+        call("set_product_active", id=p3, active=False)
+        assert [p for p in call("list_products") if p["id"] == p3][0]["active"] is False
+        call_err("err_product_inactive", "add_product_purchase", input={
+            "purchased_on": today, "supplier": "S", "reference": "", "extra_cost": 0, "note": "",
+            "items": [{"product_id": p3, "quantity": 1, "unit_cost": 100}],
+        })
+        call("set_product_active", id=p3, active=True)
+
+        # Wholesale purchase with freight: 10 x 6,000 = 60,000 and 2 x 150,000 = 300,000; freight 30,000
+        # split by value: 5,000 (water) and 25,000 (towels) -> total cost 390,000.
+        pur_id = call("add_product_purchase", input={
+            "purchased_on": today, "supplier": "Drinks Co", "reference": "INV-77", "extra_cost": 30000,
+            "note": "first stock",
+            "items": [
+                {"product_id": p1, "quantity": 10, "unit_cost": 6000},
+                {"product_id": p2, "quantity": 2, "unit_cost": 150000},
+            ],
+        })
+        purchases = call("list_product_purchases", **{"from": today, "to": today})
+        pur = [x for x in purchases if x["id"] == pur_id][0]
+        assert pur["items_total"] == 360000 and pur["total_cost"] == 390000, pur
+        assert pur["items"][0]["extra_alloc"] == 5000 and pur["items"][0]["line_total"] == 65000, pur["items"]
+        assert pur["items"][1]["extra_alloc"] == 25000 and pur["items"][1]["line_total"] == 325000, pur["items"]
+        prods = {p["id"]: p for p in call("list_products")}
+        assert prods[p1]["stock_qty"] == 10 and prods[p1]["stock_value"] == 65000 and prods[p1]["avg_cost"] == 6500, prods[p1]
+        assert prods[p2]["stock_qty"] == 2 and prods[p2]["stock_value"] == 325000 and prods[p2]["avg_cost"] == 162500, prods[p2]
+        # Buying inventory is not an expense: net profit is unchanged by the purchase.
+        rep0 = call("report", **{"from": today, "to": today})
+        assert rep0["expense_total"] == base_rep["expense_total"] and rep0["product_sales_total"] == 0, rep0
+        assert rep0["net"] == base_net, rep0
+
+        # Sale: 3 x 10,000 + 1 x 250,000 = 280,000, discount 10,000 -> 270,000.
+        # COGS = 3 x 6,500 + 162,500 = 182,000 -> gross profit 88,000.
+        sale_id = call("add_product_sale", input={
+            "sold_on": today, "member_id": m1, "customer_name": "", "discount": 10000, "note": "",
+            "items": [
+                {"product_id": p1, "quantity": 3, "unit_price": 10000},
+                {"product_id": p2, "quantity": 1, "unit_price": 250000},
+            ],
+        })
+        s = call("get_product_sale", id=sale_id)
+        assert s["subtotal"] == 280000 and s["discount"] == 10000 and s["total"] == 270000, s
+        assert s["cogs"] == 182000 and s["profit"] == 88000, s
+        assert s["member"] is not None and len(s["items"]) == 2, s
+        prods = {p["id"]: p for p in call("list_products")}
+        assert prods[p1]["stock_qty"] == 7 and prods[p1]["stock_value"] == 45500, prods[p1]
+        assert prods[p2]["stock_qty"] == 1 and prods[p2]["stock_value"] == 162500, prods[p2]
+        call_err("err_insufficient_stock", "add_product_sale", input={
+            "sold_on": today, "member_id": None, "customer_name": "Walk-in", "discount": 0, "note": "",
+            "items": [{"product_id": p1, "quantity": 8, "unit_price": 10000}],
+        })
+        call_err("err_sale_discount", "add_product_sale", input={
+            "sold_on": today, "member_id": None, "customer_name": "", "discount": 999999, "note": "",
+            "items": [{"product_id": p1, "quantity": 1, "unit_price": 10000}],
+        })
+        sales = call("list_product_sales", **{"from": today, "to": today})
+        assert len(sales) == 1 and sales[0]["id"] == sale_id and sales[0]["cogs"] == 182000, sales
+
+        pr = call("product_report", **{"from": today, "to": today})
+        assert pr["revenue"] == 270000 and pr["cogs"] == 182000 and pr["gross_profit"] == 88000, pr
+        assert pr["purchases_total"] == 390000 and pr["purchases_count"] == 1, pr
+        assert pr["inventory_value"] == 45500 + 162500 and pr["inventory_units"] == 8, pr
+        assert pr["inventory_retail_value"] == 7 * 10000 + 1 * 250000, pr
+        tops = {x["name"]: x for x in pr["top_products"]}
+        assert sum(x["revenue"] for x in pr["top_products"]) == 270000
+        assert sum(x["profit"] for x in pr["top_products"]) == 88000
+        assert tops["Sports Towel"]["revenue"] == 241071 and tops["Sports Towel"]["profit"] == 78571, tops
+        assert tops["Water 500ml"]["revenue"] == 28929 and tops["Water 500ml"]["profit"] == 9429, tops
+        low = {x["product_id"] for x in pr["low_stock"]}
+        assert p2 in low and p3 in low and p1 not in low, pr["low_stock"]
+
+        moves = call("list_stock_movements", productId=p1)
+        assert len(moves) == 2 and moves[0]["kind"] == "purchase" and moves[0]["balance_qty"] == 10, moves
+        assert moves[1]["kind"] == "sale" and moves[1]["qty_delta"] == -3 and moves[1]["balance_qty"] == 7 and moves[1]["balance_value"] == 45500, moves
+
+        rep = call("report", **{"from": today, "to": today})
+        assert rep["product_sales_count"] == 1 and rep["product_sales_total"] == 270000, rep
+        assert rep["product_cogs_total"] == 182000 and rep["product_profit_total"] == 88000, rep
+        assert rep["net"] == base_net + 88000, rep
+        dsm = call("dashboard_summary", days=7)
+        assert dsm["today_product_sales"] == 270000 and dsm["today_product_profit"] == 88000, dsm
+        assert dsm["today_net"] == base_net + 88000, dsm
+
+        # Receptionist: can sell, but cost/profit figures are hidden and management is forbidden.
+        call("logout")
+        call("login", username="rec1", password="AnotherPass123")
+        rec_products = {p["id"]: p for p in call("list_products")}
+        assert rec_products[p1]["avg_cost"] is None and rec_products[p1]["stock_value"] is None, rec_products[p1]
+        assert rec_products[p1]["stock_qty"] == 7, rec_products[p1]
+        rec_sales = call("list_product_sales", **{"from": today, "to": today})
+        assert rec_sales and rec_sales[0]["cogs"] is None and rec_sales[0]["profit"] is None, rec_sales
+        assert rec_sales[0]["items"][0]["cogs"] is None and rec_sales[0]["items"][0]["unit_cost"] is None, rec_sales
+        assert call("get_product_sale", id=sale_id)["profit"] is None
+        rec_sale_id = call("add_product_sale", input={
+            "sold_on": today, "member_id": None, "customer_name": "Walk-in guest", "discount": 0, "note": "",
+            "items": [{"product_id": p1, "quantity": 2, "unit_price": 10000}],
+        })
+        assert call("get_product_sale", id=rec_sale_id)["total"] == 20000
+        call_err("err_forbidden", "create_product", input={"name": "Nope", "category": "other", "unit": "", "sale_price": 1, "min_stock": 0})
+        call_err("err_forbidden", "update_product", id=p1, input={"name": "Nope", "category": "other", "unit": "", "sale_price": 1, "min_stock": 0})
+        call_err("err_forbidden", "set_product_active", id=p1, active=False)
+        call_err("err_forbidden", "add_product_purchase", input={
+            "purchased_on": today, "supplier": "", "reference": "", "extra_cost": 0, "note": "",
+            "items": [{"product_id": p1, "quantity": 1, "unit_cost": 1}],
+        })
+        call_err("err_forbidden", "product_report", **{"from": today, "to": today})
+        call_err("err_forbidden", "list_stock_movements", productId=p1)
+        call_err("err_forbidden", "void_product_sale", id=sale_id)
+        call_err("err_forbidden", "list_product_purchases", **{"from": today, "to": today})
+        call_err("err_forbidden", "void_product_purchase", id=pur_id)
+        rec_ds = call("dashboard_summary", days=7)
+        assert rec_ds["today_product_sales"] == 0 and rec_ds["today_product_profit"] == 0 and rec_ds["today_net"] == 0, rec_ds
+        call("logout")
+        call("login", username="owner1", password="Password123")
+
+        # Voiding rules: a purchase cannot be voided while its goods are sold; voiding sales restores stock.
+        call_err("err_purchase_void_stock", "void_product_purchase", id=pur_id)
+        call("void_product_sale", id=sale_id)
+        call("void_product_sale", id=rec_sale_id)
+        call_err("err_sale_voided", "void_product_sale", id=sale_id)
+        prods = {p["id"]: p for p in call("list_products")}
+        assert prods[p1]["stock_qty"] == 10 and prods[p1]["stock_value"] == 65000, prods[p1]
+        assert prods[p2]["stock_qty"] == 2 and prods[p2]["stock_value"] == 325000, prods[p2]
+        call("void_product_purchase", id=pur_id)
+        call_err("err_purchase_voided", "void_product_purchase", id=pur_id)
+        prods = {p["id"]: p for p in call("list_products")}
+        assert prods[p1]["stock_qty"] == 0 and prods[p1]["stock_value"] == 0, prods[p1]
+        assert prods[p2]["stock_qty"] == 0 and prods[p2]["stock_value"] == 0, prods[p2]
+        pr_after = call("product_report", **{"from": today, "to": today})
+        assert pr_after["revenue"] == 0 and pr_after["purchases_total"] == 0 and pr_after["inventory_value"] == 0, pr_after
+        rep_after = call("report", **{"from": today, "to": today})
+        assert rep_after["net"] == base_net and rep_after["product_sales_total"] == 0, rep_after
+
         # ---- CSV export ----
         csv_path = os.path.join(tmp, "export-test.csv")
         call("export_text_file", dest=csv_path, content="Name,City\nیوسف,تهران\n")
@@ -323,7 +465,10 @@ EXPECTED_COMMANDS = {
     "delete_income", "list_members", "create_member", "update_member", "set_member_active",
     "check_in", "list_today_check_ins", "dashboard_summary", "get_theme", "set_theme",
     "get_profile", "save_profile", "list_staff", "create_receptionist",
-    "remove_receptionist", "reset_receptionist_password",
+    "remove_receptionist", "reset_receptionist_password", "list_products", "create_product",
+    "update_product", "set_product_active", "add_product_purchase", "void_product_purchase",
+    "list_product_purchases", "add_product_sale", "void_product_sale", "list_product_sales",
+    "get_product_sale", "product_report", "list_stock_movements",
 }
 
 

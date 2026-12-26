@@ -14,6 +14,7 @@ mod jalali;
 mod legacy;
 mod members;
 mod prefs;
+mod products;
 mod profile;
 mod throttle;
 mod users;
@@ -102,6 +103,19 @@ fn main() {
             income::list_income,
             income::add_income,
             income::delete_income,
+            products::list_products,
+            products::create_product,
+            products::update_product,
+            products::set_product_active,
+            products::add_product_purchase,
+            products::void_product_purchase,
+            products::list_product_purchases,
+            products::add_product_sale,
+            products::void_product_sale,
+            products::list_product_sales,
+            products::get_product_sale,
+            products::product_report,
+            products::list_stock_movements,
             accounts::list_accounts,
             accounts::create_account,
             accounts::switch_account,

@@ -65,9 +65,17 @@ export function Dashboard({ manager }: { manager: boolean }) {
                 <span className="stat-label">{t("dash_today_net")}</span>
                 <span className="stat-value">{formatToman(data.today_net, lang)}</span>
                 <span className="muted small">
-                  {t("income")}: {formatToman(data.today_income + data.today_other_income, lang)} ·{" "}
+                  {t("income")}:{" "}
+                  {formatToman(data.today_income + data.today_product_sales, lang)} ·{" "}
                   {t("expenses")}: {formatToman(data.today_expenses, lang)}
                 </span>
+                {data.today_product_profit !== 0 && (
+                  <span className="muted small">
+                    {t("dash_products_profit", {
+                      amount: formatToman(data.today_product_profit, lang),
+                    })}
+                  </span>
+                )}
               </div>
             ) : (
               <div className="stat">

@@ -3,8 +3,9 @@
 import { useEffect, useState } from "react";
 import { api, Plan } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
+import { formatMoneyInput, parseMoneyInput } from "@/lib/money";
 import { num } from "@/lib/time";
-import { useAction, useErrorText } from "./common";
+import { MoneyInput, useAction, useErrorText } from "./common";
 import { useToast } from "./Toast";
 
 /** Manager-only editor for the monthly price of each subscription plan. */
@@ -17,25 +18,29 @@ export function Prices() {
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [busyKey, setBusyKey] = useState<string | null>(null);
 
   useEffect(() => {
     api
       .listPlans()
       .then((p) => {
         setPlans(p);
-        setDrafts(Object.fromEntries(p.map((x) => [x.key, String(x.price_toman)])));
+        setDrafts(Object.fromEntries(p.map((x) => [x.key, formatMoneyInput(String(x.price_toman))])));
       })
       .catch((e) => setError(errorText(e)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function save(key: string) {
-    const value = Math.round(Number(drafts[key]));
+    if (busyKey) return;
+    const value = parseMoneyInput(drafts[key] ?? "");
     if (!Number.isFinite(value) || value < 0) {
       toast.error(t("err_amount"));
       return;
     }
+    setBusyKey(key);
     const ok = await run(() => api.updatePlanPrice(key, value), "toast_price_saved");
+    setBusyKey(null);
     if (ok) setPlans((prev) => prev.map((p) => (p.key === key ? { ...p, price_toman: value } : p)));
   }
 
@@ -49,18 +54,19 @@ export function Prices() {
           <div key={p.key} className="list-item">
             <strong>{t(`plan_${p.key}`)}</strong>
             <div className="inline-form">
-              <input
+              <MoneyInput
                 className="input price-input"
-                type="number"
-                min={0}
-                step={1000}
-                dir="ltr"
-                aria-label={t(`plan_${p.key}`)}
+                ariaLabel={t(`plan_${p.key}`)}
                 value={drafts[p.key] ?? ""}
-                onChange={(e) => setDrafts((prev) => ({ ...prev, [p.key]: e.target.value }))}
+                onChange={(v) => setDrafts((prev) => ({ ...prev, [p.key]: v }))}
               />
               <span className="muted small">{t("toman")}</span>
-              <button type="button" className="btn btn-small btn-primary" onClick={() => save(p.key)}>
+              <button
+                type="button"
+                className="btn btn-small btn-primary"
+                disabled={busyKey !== null}
+                onClick={() => save(p.key)}
+              >
                 {t("save")}
               </button>
             </div>

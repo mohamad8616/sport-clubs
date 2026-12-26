@@ -12,12 +12,17 @@ export function num(value: number, lang: Lang): string {
   return lang === "fa" ? toPersianDigits(String(value)) : String(value);
 }
 
-/** Shows a 24-hour "HH:MM" time as 12-hour time with AM/PM (English) or قبل از ظهر/بعد از ظهر (Persian). */
+/**
+ * Shows a 24-hour "HH:MM" time as 12-hour time with AM/PM (English),
+ * قبل از ظهر/بعد از ظهر (Persian), or پ.ن/د.ن (Kurdish).
+ */
 export function formatTime(hhmm: string, lang: Lang): string {
   const total = toMinutes(hhmm);
   const h = Math.floor(total / 60) % 24;
   const m = total % 60;
   const h12 = h % 12 === 0 ? 12 : h % 12;
+  const text = `${h12}:${String(m).padStart(2, "0")}`;
+  if (lang === "ku") return `${text} ${h < 12 ? "پ.ن" : "د.ن"}`;
   const period =
     lang === "fa"
       ? h < 12
@@ -26,6 +31,6 @@ export function formatTime(hhmm: string, lang: Lang): string {
       : h < 12
         ? "AM"
         : "PM";
-  const text = `${h12}:${String(m).padStart(2, "0")} ${period}`;
-  return lang === "fa" ? toPersianDigits(text) : text;
+  const full = `${text} ${period}`;
+  return lang === "fa" ? toPersianDigits(full) : full;
 }

@@ -2,16 +2,18 @@
 
 An offline desktop program for gym and martial arts clubs. It runs on Windows and Linux and keeps all data on the computer.
 
-- **Members:** registration, guests, search, details, activate/deactivate, subscription history.
-- **Subscriptions:** monthly plans with prices set by the manager. Renewals start when the current subscription ends. Payment colours show who is paid, who is ending soon, and who is not subscribed.
-- **Check-in:** once per member per day.
+- **Dashboard home:** active/total member counts, today's check-ins, today's net income (managers), and an "Expiring soon" follow-up list (7/14/30 days).
+- **Members:** registration, optional phone number (Persian digits normalized automatically), name/phone search that understands Persian/Arabic letter variants, guests, details, activate/deactivate, subscription history, and Excel-ready CSV export.
+- **Subscriptions and receipts:** monthly plans with prices set by the manager. Renewals start when the current subscription ends. Payment colours show who is paid, who is ending soon, and who is not subscribed. Every sale opens a printable payment receipt, and past payments can be reprinted from subscription history.
+- **Check-in:** once per member per day. Press Enter to check in the first match immediately and keep the cursor in the search box.
 - **Classes (martial arts clubs):** several days per class, any start and end time, a "Current class" page that shows who is in the class now.
 - **Other income:** private classes, tips and other services, with prices set by the manager.
-- **Accounting (managers):** monthly report in the Jalali calendar: income, expenses by category, net profit.
-- **Staff accounts:** receptionists can register members and check in, but cannot see accounting.
-- **Backup and restore:** one file holds all the data of a club.
+- **Product sales & inventory:** sell drinks, sportswear, sports equipment and other goods at the counter. Managers keep the product catalogue (category, unit, sale price, barcode, low-stock alert) and record wholesale purchases with freight/other purchase costs. Stock is tracked with a perpetual inventory ledger using the moving weighted average cost method: purchases capitalise into inventory (an asset), sales recognise revenue net of discount and cost of goods sold, and each sale prints a receipt. Includes voiding with stock reversal, a per-product stock card, low-stock alerts and an inventory / gross-profit report with CSV export. Receptionists can sell products but do not see cost or profit figures.
+- **Accounting (managers):** monthly report in the Jalali calendar: subscription and other income, product sales revenue and cost of goods sold (gross profit), expenses by category, net profit, plus CSV report export.
+- **Staff accounts and passwords:** receptionists can register members and check in, but cannot see accounting. Everyone can change their own password in Settings; managers can reset receptionist passwords in Staff.
+- **Backup & restore section:** a dedicated sidebar page (managers only) with separate **Get a backup of data** and **Restore from a backup file** cards. One `.db` file holds all the data of a club.
 - **Several clubs:** each club has its own database, so creating a new club never changes another.
-- **Persian and English**, right-to-left layout for Persian, and six colour themes.
+- **English, Persian and Kurdish (Sorani)**, with right-to-left layout for Persian and Kurdish, and six colour themes.
 - **Help tab** with instructions for every part of the program.
 
 Technology: [Tauri 2](https://tauri.app) (desktop shell), Rust (backend and database access), SQLite (data), Next.js and React (screens).
@@ -94,9 +96,24 @@ The packages are in `src-tauri/target/release/bundle/`:
 
 The file `.github/workflows/build.yml` builds the Windows and Linux packages on GitHub's servers. Push the project to GitHub, open the **Actions** tab, select the latest run, and download the artifacts `gym-manager-Windows` and `gym-manager-Linux` from the bottom of the page. This is the easiest way to get both versions without installing the build tools on each machine. Keep the icon files in the repository, because the build needs them.
 
-## Windows 7
+## Windows 7 (`seven` branch)
 
-The current version uses Tauri 2, which requires **Windows 10 or 11**. It cannot run on Windows 7 or 8.1. If some clubs still use Windows 7, the desktop shell would have to be rebuilt with an older framework. The screens and the backend code could mostly be reused, but that is a large change. Check the Windows versions of the clubs before deciding.
+The main version uses Tauri 2, which requires **Windows 10 or 11**. For Windows 7 (and 8 / 8.1) there is a separate **`seven`** branch with an Electron 22 shell in its `win7/` folder. It loads the same screens and runs the same Rust backend as a sidecar process.
+
+The two branches are separate on purpose — each keeps the shell that works best on its Windows versions:
+
+| Branch | Desktop shell | Target |
+|---|---|---|
+| `main` (this branch) | Tauri 2 + WebView2 (`src-tauri/`) | Windows 10 / 11, Linux |
+| `seven` | Electron 22 (`win7/`) | Windows 7 / 8 / 8.1 (also runs on 10 / 11) |
+
+All feature code is shared and kept identical on both branches: `app/`, `components/`, `lib/`, `locales/` and `src-tauri/src/`. Only the shell-specific parts differ: `win7/`, the `dev:win7` script and the `win7/` ignore rules exist only on `seven`; `main` ignores the `win7/` folder entirely. To port feature updates from `seven` to `main`:
+
+```bash
+git checkout main
+git checkout seven -- app components lib locales src-tauri/src
+# merge README.md by hand if both changed, then commit
+```
 
 ---
 
@@ -111,10 +128,10 @@ The first club is `gym.db`. Further clubs are in the `accounts` folder, and `acc
 
 ## Backup and restore
 
-In **Settings → Backup and restore** (managers only):
+In the sidebar's dedicated **Backup & restore** page (managers only):
 
-- **Create backup** saves all the data of the open club into one `.db` file.
-- **Restore from backup** replaces the open club's data with the backup. Before it does, the current data is copied to `gym-before-restore-<time>.db` in the app folder. After a restore, sign in again.
+- **Get a backup of data → Create backup** saves all the data of the open club into one `.db` file at the location you pick, then shows the saved path.
+- **Restore from a backup file → Restore from backup** replaces the open club's data with the chosen `.db` backup. Before it does, the current data is copied to `gym-before-restore-<time>.db` in the app folder. After a restore, sign in again.
 
 Keep backups on a USB drive or another disk, not only on the computer that runs the program.
 
@@ -140,7 +157,7 @@ The text of the Help tab is in `lib/help.ts`, in Persian and English.
 app/                   pages and global styles
 components/            screens (members, classes, accounting, settings, help, login ...)
 lib/                   calendar, money, dates, translations helpers, developer details, help text
-locales/               translations (en.json, fa.json, same keys in both)
+locales/               translations (en.json, fa.json, ku.json — same keys in all)
 src-tauri/src/         Rust backend: database, login, subscriptions, classes, income, backup, accounts
 src-tauri/tauri.conf.json   app name, window and bundle settings
 .github/workflows/     automatic Windows and Linux builds
@@ -150,8 +167,8 @@ src-tauri/tauri.conf.json   app name, window and bundle settings
 
 - Passwords are stored as Argon2 hashes, never as plain text.
 - After 5 wrong passwords an account is locked for 1 minute, and each further mistake doubles the wait (up to 15 minutes). The counter survives restarts.
-- Only managers can change prices, void subscriptions, manage staff, see accounting, or create backups. The checks are made in the Rust backend, not only on the screens.
-- There is no password reset. Keep a backup, and keep the owner's password safe.
+- Only managers can change prices, void subscriptions, manage staff, see accounting or product costs/profits, manage the product catalogue and wholesale purchases, or create backups. Receptionists can sell products and subscriptions. The checks are made in the Rust backend, not only on the screens.
+- Users can change their own password in Settings with their current password. Managers can reset receptionist passwords in Staff. There is no automatic reset for a forgotten owner password: keep a backup, and keep the owner's password safe.
 
 ## Licence
 

@@ -1,45 +1,105 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { api, Billing, ClassInfo, Member, Plan, SubscriptionRow } from "@/lib/api";
+import { saveCsvFile } from "@/lib/csv";
 import { useConfirm } from "@/lib/confirm";
 import { useI18n } from "@/lib/i18n";
-import { formatDate, toPersianDigits } from "@/lib/jalali";
+import { formatDate, toEnglishDigits, toPersianDigits } from "@/lib/jalali";
 import { formatToman } from "@/lib/money";
 import { fullName } from "@/lib/names";
 import { formatTime } from "@/lib/time";
-import { useAction, useErrorText } from "./common";
+import { useAction, useErrorText, useSaveShortcut } from "./common";
 import { useToast } from "./Toast";
 import { Select } from "./Select";
 import { PaymentPill } from "./Payment";
+import { ReceiptData, ReceiptModal } from "./Receipt";
 
-export function Members({ martialArts, manager }: { martialArts: boolean; manager: boolean }) {
+const SEARCH_KEY = "gym:members-search";
+
+export function Members({
+  martialArts,
+  manager,
+  clubName,
+}: {
+  martialArts: boolean;
+  manager: boolean;
+  clubName: string;
+}) {
   const { t } = useI18n();
   const errorText = useErrorText();
   const run = useAction();
+  const toast = useToast();
+  const [initialSearch] = useState(() => {
+    try {
+      return sessionStorage.getItem(SEARCH_KEY) ?? "";
+    } catch {
+      return "";
+    }
+  });
   const [members, setMembers] = useState<Member[]>([]);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(initialSearch);
   const [editing, setEditing] = useState<Member | "new" | null>(null);
   const [openId, setOpenId] = useState<number | null>(null);
   const [error, setError] = useState("");
+  const [exporting, setExporting] = useState(false);
+  const [receipt, setReceipt] = useState<ReceiptData | null>(null);
+  const searchSeq = useRef(0);
+  const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   async function load(q: string) {
+    const seq = ++searchSeq.current;
     try {
-      setMembers(await api.listMembers(q));
+      const rows = await api.listMembers(q);
+      if (seq !== searchSeq.current) return; // a newer search already finished
+      setMembers(rows);
       setError("");
     } catch (e) {
+      if (seq !== searchSeq.current) return;
       setError(errorText(e));
     }
   }
 
   useEffect(() => {
-    load("");
+    load(initialSearch);
+    return () => {
+      if (searchTimer.current) clearTimeout(searchTimer.current);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function onSearch(value: string) {
     setSearch(value);
-    load(value);
+    try {
+      sessionStorage.setItem(SEARCH_KEY, value);
+    } catch {
+      /* session storage unavailable */
+    }
+    if (searchTimer.current) clearTimeout(searchTimer.current);
+    searchTimer.current = setTimeout(() => load(value), 150);
+  }
+
+  async function exportMembersCsv() {
+    setExporting(true);
+    try {
+      const rows: (string | number)[][] = [
+        ["ID", t("first_name"), t("last_name"), t("member_phone"), t("status_label"), t("guest_label")],
+        ...members.map((m) => [
+          m.id,
+          m.first_name,
+          m.last_name,
+          m.phone,
+          m.active ? t("status_active") : t("status_inactive"),
+          m.is_guest ? t("status_guest") : "",
+        ]),
+      ];
+      await saveCsvFile(t("export_csv"), "gym-members.csv", rows);
+      toast.success(t("toast_exported"));
+    } catch (e) {
+      toast.error(errorText(e));
+    } finally {
+      setExporting(false);
+    }
   }
 
   async function toggleActive(m: Member) {
@@ -59,9 +119,14 @@ export function Members({ martialArts, manager }: { martialArts: boolean; manage
     <section className="section">
       <div className="row">
         <h1>{t("members_title")}</h1>
-        <button type="button" className="btn btn-primary" onClick={() => setEditing("new")}>
-          {t("add_member")}
-        </button>
+        <div className="inline-form">
+          <button type="button" className="btn" disabled={exporting || members.length === 0} onClick={exportMembersCsv}>
+            {t("export_csv")}
+          </button>
+          <button type="button" className="btn btn-primary" onClick={() => setEditing("new")}>
+            {t("add_member")}
+          </button>
+        </div>
       </div>
 
       {editing && (
@@ -71,6 +136,7 @@ export function Members({ martialArts, manager }: { martialArts: boolean; manage
           martialArts={martialArts}
           manager={manager}
           onDone={closeForm}
+          onReceipt={setReceipt}
         />
       )}
 
@@ -92,6 +158,11 @@ export function Members({ martialArts, manager }: { martialArts: boolean; manage
               <div className={`list-item ${m.active ? "" : "inactive"}`}>
                 <div>
                   <strong>{fullName(m.first_name, m.last_name)}</strong>{" "}
+                  {m.phone && (
+                    <span className="muted small" dir="ltr">
+                      {" "}· {m.phone}
+                    </span>
+                  )}
                   {m.is_guest && <span className="pill guest">{t("status_guest")}</span>}
                   {m.checked_in_today && <div className="muted small">{t("checked_in_today")}</div>}
                 </div>
@@ -115,12 +186,18 @@ export function Members({ martialArts, manager }: { martialArts: boolean; manage
                 </div>
               </div>
               {openId === m.id && (
-                <MemberDetails member={m} martialArts={martialArts} manager={manager} />
+                <MemberDetails
+                  member={m}
+                  martialArts={martialArts}
+                  manager={manager}
+                  onReceipt={setReceipt}
+                />
               )}
             </div>
           ))}
         </div>
       )}
+      <ReceiptModal receipt={receipt} clubName={clubName} onClose={() => setReceipt(null)} />
     </section>
   );
 }
@@ -130,11 +207,13 @@ function MemberForm({
   martialArts,
   manager,
   onDone,
+  onReceipt,
 }: {
   member: Member | null;
   martialArts: boolean;
   manager: boolean;
   onDone: () => void;
+  onReceipt: (r: ReceiptData) => void;
 }) {
   const { t, lang } = useI18n();
   const errorText = useErrorText();
@@ -143,6 +222,7 @@ function MemberForm({
   const isNew = member === null;
   const [first, setFirst] = useState(member?.first_name ?? "");
   const [last, setLast] = useState(member?.last_name ?? "");
+  const [phone, setPhone] = useState(member?.phone ?? "");
   const [guest, setGuest] = useState(member?.is_guest ?? false);
 
   // Data collected only when adding a new member.
@@ -172,13 +252,14 @@ function MemberForm({
   const showClass = isNew && martialArts && manager;
   const created = createdId !== null;
 
-  async function submit(e: FormEvent) {
-    e.preventDefault();
+  async function submit(e?: FormEvent) {
+    e?.preventDefault();
+    if (busy) return;
     setError("");
 
     if (member) {
       setBusy(true);
-      const ok = await run(() => api.updateMember(member.id, first, last, guest), "toast_member_saved");
+      const ok = await run(() => api.updateMember(member.id, first, last, guest, phone), "toast_member_saved");
       if (ok) onDone();
       else setBusy(false);
       return;
@@ -193,7 +274,7 @@ function MemberForm({
     let id = createdId;
     if (id === null) {
       try {
-        id = await api.createMember(first, last, guest);
+        id = await api.createMember(first, last, guest, phone);
         setCreatedId(id);
       } catch (err) {
         const msg = errorText(err);
@@ -211,6 +292,20 @@ function MemberForm({
       }
       if (showSubscription && paidNow) {
         await api.addSubscription(id, months, planKey);
+        const latest = (await api.listMemberSubscriptions(id))[0];
+        if (latest) {
+          onReceipt({
+            id: latest.id,
+            memberName: fullName(first, last),
+            planKey: latest.plan_key,
+            months: latest.months,
+            amount: latest.amount,
+            startDate: latest.start_date,
+            endDate: latest.end_date,
+            soldOn: latest.sold_on,
+            soldBy: latest.sold_by,
+          });
+        }
       }
       toast.success(t("toast_member_saved"));
       onDone();
@@ -221,6 +316,8 @@ function MemberForm({
       setBusy(false);
     }
   }
+
+  useSaveShortcut(() => void submit(), busy);
 
   return (
     <form className="panel" onSubmit={submit}>
@@ -249,6 +346,21 @@ function MemberForm({
             disabled={created}
           />
         </div>
+      </div>
+
+      <div className="field">
+        <label htmlFor="member-phone">{t("member_phone")}</label>
+        <input
+          id="member-phone"
+          type="tel"
+          inputMode="tel"
+          dir="ltr"
+          className="input"
+          placeholder="0912..."
+          value={phone}
+          onChange={(e) => setPhone(toEnglishDigits(e.target.value))}
+          disabled={created}
+        />
       </div>
 
       <label className="toggle">
@@ -347,11 +459,15 @@ function SubscriptionHistory({
   manager,
   version,
   onChanged,
+  memberName,
+  onReceipt,
 }: {
   memberId: number;
   manager: boolean;
   version: number;
   onChanged: () => void;
+  memberName: string;
+  onReceipt: (r: ReceiptData) => void;
 }) {
   const { t, lang } = useI18n();
   const errorText = useErrorText();
@@ -404,6 +520,27 @@ function SubscriptionHistory({
                 </div>
               </div>
               <div className="actions">
+                {!r.voided && r.amount > 0 && (
+                  <button
+                    type="button"
+                    className="btn btn-small"
+                    onClick={() =>
+                      onReceipt({
+                        id: r.id,
+                        memberName,
+                        planKey: r.plan_key,
+                        months: r.months,
+                        amount: r.amount,
+                        startDate: r.start_date,
+                        endDate: r.end_date,
+                        soldOn: r.sold_on,
+                        soldBy: r.sold_by,
+                      })
+                    }
+                  >
+                    {t("receipt_short")}
+                  </button>
+                )}
                 {r.voided && <span className="pill off">{t("voided")}</span>}
                 {manager && r.id === latestId && (
                   <button type="button" className="btn btn-small btn-danger" onClick={() => voidIt(r)}>
@@ -424,14 +561,17 @@ function MemberDetails({
   member,
   martialArts,
   manager,
+  onReceipt,
 }: {
   member: Member;
   martialArts: boolean;
   manager: boolean;
+  onReceipt: (r: ReceiptData) => void;
 }) {
   const { t, lang } = useI18n();
   const errorText = useErrorText();
   const run = useAction();
+  const toast = useToast();
   const [billing, setBilling] = useState<Billing | null>(null);
   const [classes, setClasses] = useState<ClassInfo[]>([]);
   const [plans, setPlans] = useState<Plan[]>([]);
@@ -440,6 +580,7 @@ function MemberDetails({
   const [classId, setClassId] = useState<string>("");
   const [historyVersion, setHistoryVersion] = useState(0);
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
 
   async function load() {
     try {
@@ -463,13 +604,31 @@ function MemberDetails({
 
   async function addSub(e: FormEvent) {
     e.preventDefault();
-    const ok = await run(
-      () => api.addSubscription(member.id, months, planKey),
-      "toast_subscription_added",
-    );
-    if (ok) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await api.addSubscription(member.id, months, planKey);
+      toast.success(t("toast_subscription_added"));
+      const latest = (await api.listMemberSubscriptions(member.id))[0];
+      if (latest) {
+        onReceipt({
+          id: latest.id,
+          memberName: fullName(member.first_name, member.last_name),
+          planKey: latest.plan_key,
+          months: latest.months,
+          amount: latest.amount,
+          startDate: latest.start_date,
+          endDate: latest.end_date,
+          soldOn: latest.sold_on,
+          soldBy: latest.sold_by,
+        });
+      }
       await load();
       setHistoryVersion((v) => v + 1);
+    } catch (err) {
+      toast.error(errorText(err));
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -523,7 +682,7 @@ function MemberDetails({
                 <span className="muted small">
                   {priceTotal > 0 ? formatToman(priceTotal, lang) : t("price_not_set")}
                 </span>
-                <button type="submit" className="btn btn-primary">
+                <button type="submit" className="btn btn-primary" disabled={busy}>
                   {t("add_subscription")}
                 </button>
               </form>
@@ -566,6 +725,8 @@ function MemberDetails({
           memberId={member.id}
           manager={manager}
           version={historyVersion}
+          memberName={fullName(member.first_name, member.last_name)}
+          onReceipt={onReceipt}
           onChanged={() => {
             load();
             setHistoryVersion((v) => v + 1);

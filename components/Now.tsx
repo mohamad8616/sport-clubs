@@ -22,10 +22,22 @@ export function Now() {
     }
   }
 
+  const [clock, setClock] = useState<string | null>(null);
+
   useEffect(() => {
     load();
     const timer = setInterval(load, 30000);
-    return () => clearInterval(timer);
+    // Update the displayed clock every second; roster data still refreshes every 30s.
+    const nowHHMM = () => {
+      const d = new Date();
+      return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+    };
+    setClock(nowHHMM());
+    const clockTimer = setInterval(() => setClock(nowHHMM()), 1000);
+    return () => {
+      clearInterval(timer);
+      clearInterval(clockTimer);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -34,7 +46,7 @@ export function Now() {
       <div className="row">
         <h1>{t("now_title")}</h1>
         {data && (
-          <span className="muted">{t("now_clock", { time: formatTime(data.now, lang) })}</span>
+          <span className="muted">{t("now_clock", { time: formatTime(clock ?? data.now, lang) })}</span>
         )}
       </div>
 

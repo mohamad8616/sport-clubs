@@ -105,6 +105,27 @@ pub fn restore_database(src: String, state: State<AppState>) -> Result<String, S
     Ok(safety.to_string_lossy().into_owned())
 }
 
+/// Writes a user-chosen CSV or text export to `dest` (UTF-8 with BOM so Excel reads Persian).
+#[tauri::command]
+pub fn export_text_file(dest: String, content: String, state: State<AppState>) -> Result<(), String> {
+    crate::access::require_user(&state)?;
+    let path = PathBuf::from(&dest);
+    let ext_ok = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.eq_ignore_ascii_case("csv") || e.eq_ignore_ascii_case("txt"))
+        .unwrap_or(false);
+    if !ext_ok {
+        return Err("err_export_path".into());
+    }
+    let text = if content.starts_with('\u{feff}') {
+        content
+    } else {
+        format!("\u{feff}{content}")
+    };
+    std::fs::write(&path, text.as_bytes()).map_err(err)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

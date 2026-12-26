@@ -45,13 +45,21 @@ pub struct CategoryTotal {
 
 #[derive(Serialize)]
 pub struct Report {
+    /// Subscription income plus other income (private classes, tips, services).
     pub income_total: i64,
     pub sales_count: i64,
     pub income_by_plan: Vec<PlanIncome>,
     pub other_income_total: i64,
     pub other_income_by_service: Vec<income::ServiceIncome>,
+    /// Product sales revenue (net of invoice discounts).
+    pub product_sales_count: i64,
+    pub product_sales_total: i64,
+    /// Cost of goods sold for the products sold in the range (moving weighted average).
+    pub product_cogs_total: i64,
+    pub product_profit_total: i64,
     pub expense_total: i64,
     pub expense_by_category: Vec<CategoryTotal>,
+    /// income_total + product_profit_total - expense_total.
     pub net: i64,
 }
 
@@ -240,6 +248,29 @@ pub fn build_report(conn: &Connection, from: &str, to: &str) -> Result<Report, S
     };
 
     let (other_income_by_service, other_income_total) = income::summary(conn, from, to)?;
+
+    // Product sales: revenue net of discounts, and the matching cost of goods sold.
+    // Wholesale purchases are inventory (an asset), so they never appear as an expense here.
+    let (product_sales_count, product_sales_total): (i64, i64) = conn
+        .query_row(
+            "SELECT COUNT(*), COALESCE(SUM(total), 0) FROM product_sales
+             WHERE voided_at IS NULL AND sold_on BETWEEN ?1 AND ?2",
+            params![from, to],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .map_err(err)?;
+    let product_cogs_total: i64 = conn
+        .query_row(
+            "SELECT COALESCE(SUM(i.cogs), 0)
+             FROM product_sale_items i
+             JOIN product_sales s ON s.id = i.sale_id
+             WHERE s.voided_at IS NULL AND s.sold_on BETWEEN ?1 AND ?2",
+            params![from, to],
+            |r| r.get(0),
+        )
+        .map_err(err)?;
+    let product_profit_total = product_sales_total - product_cogs_total;
+
     let subscription_total: i64 = income_by_plan.iter().map(|p| p.amount).sum();
     let sales_count: i64 = income_by_plan.iter().map(|p| p.count).sum();
     let income_total = subscription_total + other_income_total;
@@ -251,9 +282,13 @@ pub fn build_report(conn: &Connection, from: &str, to: &str) -> Result<Report, S
         income_by_plan,
         other_income_total,
         other_income_by_service,
+        product_sales_count,
+        product_sales_total,
+        product_cogs_total,
+        product_profit_total,
         expense_total,
         expense_by_category,
-        net: income_total - expense_total,
+        net: income_total + product_profit_total - expense_total,
     })
 }
 

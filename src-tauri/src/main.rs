@@ -14,6 +14,7 @@ mod jalali;
 mod legacy;
 mod members;
 mod prefs;
+mod products;
 mod profile;
 mod throttle;
 mod users;
@@ -58,6 +59,7 @@ fn main() {
             auth::login,
             auth::logout,
             auth::get_current_user,
+            auth::change_my_password,
             members::list_members,
             members::create_member,
             members::update_member,
@@ -67,6 +69,7 @@ fn main() {
             users::list_staff,
             users::create_receptionist,
             users::remove_receptionist,
+            users::reset_receptionist_password,
             billing::get_member_billing,
             billing::add_subscription,
             billing::list_member_subscriptions,
@@ -78,6 +81,7 @@ fn main() {
             classes::class_roster,
             classes::set_member_class,
             classes::current_class,
+            members::dashboard_summary,
             club::update_club_name,
             prefs::get_theme,
             prefs::set_theme,
@@ -91,6 +95,7 @@ fn main() {
             finance::report,
             backup::backup_database,
             backup::restore_database,
+            backup::export_text_file,
             income::list_services,
             income::add_service,
             income::update_service_price,
@@ -98,6 +103,19 @@ fn main() {
             income::list_income,
             income::add_income,
             income::delete_income,
+            products::list_products,
+            products::create_product,
+            products::update_product,
+            products::set_product_active,
+            products::add_product_purchase,
+            products::void_product_purchase,
+            products::list_product_purchases,
+            products::add_product_sale,
+            products::void_product_sale,
+            products::list_product_sales,
+            products::get_product_sale,
+            products::product_report,
+            products::list_stock_movements,
             accounts::list_accounts,
             accounts::create_account,
             accounts::switch_account,

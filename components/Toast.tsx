@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, ReactNode, useCallback, useContext, useMemo, useRef, useState } from "react";
+import { useI18n } from "@/lib/i18n";
 
 type Kind = "success" | "error" | "info";
 interface ToastItem {
@@ -20,6 +21,7 @@ const MAX_VISIBLE = 4;
 
 /** Shows short messages at the bottom of the screen. They fade in, then out by themselves. */
 export function ToastProvider({ children }: { children: ReactNode }) {
+  const { t } = useI18n();
   const [items, setItems] = useState<ToastItem[]>([]);
   const nextId = useRef(1);
 
@@ -60,7 +62,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             <button
               type="button"
               className="toast-close"
-              aria-label="×"
+              aria-label={t("close")}
+              title={t("close")}
               onClick={() => dismiss(item.id)}
             >
               ×

@@ -373,7 +373,7 @@ h3, .block-title { font-size: 1.05rem; font-weight: 700; line-height: 1.5; }
 .error, .success { font-size: 0.95rem; }
 
 /* Accounting */
-.stat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; }
 .stat {
   background: var(--surface);
   border: 1px solid var(--surface-2);
@@ -389,6 +389,16 @@ h3, .block-title { font-size: 1.05rem; font-weight: 700; line-height: 1.5; }
 .stat-bad .stat-value { color: var(--danger); }
 
 .table { width: 100%; border-collapse: collapse; }
+.table th {
+  padding: 8px 6px;
+  text-align: start;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--muted);
+  border-bottom: 1px solid var(--surface-2);
+  white-space: nowrap;
+}
+.table th.num { text-align: end; }
 .table td { padding: 10px 6px; border-bottom: 1px solid var(--surface-2); vertical-align: middle; }
 .table tr:last-child td { border-bottom: none; }
 .table td.num { text-align: end; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -565,12 +575,13 @@ h3, .block-title { font-size: 1.05rem; font-weight: 700; line-height: 1.5; }
 
 /* ===== Stage 9: full-width layout, sidebar, dropdowns, themes, help ===== */
 
-.app { display: grid; grid-template-columns: 250px minmax(0, 1fr); min-height: 100vh; }
+/* Fixed app shell: the sidebar keeps its own scroll area and only the content column scrolls,
+   so each side of the window shows at most one scrollbar (in both LTR and RTL layouts). */
+.app { display: grid; grid-template-columns: 250px minmax(0, 1fr); height: 100vh; overflow: hidden; }
 
 .sidebar {
-  position: sticky;
-  top: 0;
   height: 100vh;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -606,6 +617,9 @@ h3, .block-title { font-size: 1.05rem; font-weight: 700; line-height: 1.5; }
   padding: 30px 40px;
   box-sizing: border-box;
   min-width: 0;
+  height: 100vh;
+  overflow-y: auto;
+  overflow-x: auto;
 }
 
 /* Dropdowns drawn by the app (RTL aware) */
@@ -702,3 +716,86 @@ h3, .block-title { font-size: 1.05rem; font-weight: 700; line-height: 1.5; }
 /* In a column flex parent (a form field) the cross axis is horizontal, so keep the
    full width the wrapper had when it stretched. Height is the main axis here. */
 .field > .select-wrap { align-self: stretch; }
+
+/* ===== Backup & Restore page ===== */
+.backup-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+@media (max-width: 900px) { .backup-grid { grid-template-columns: 1fr; } }
+.break-anywhere { overflow-wrap: anywhere; word-break: break-word; }
+.error-note { color: var(--danger); }
+
+/* ===== Printable payment receipt ===== */
+.receipt-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 500;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 20px 16px;
+  overflow-y: auto;
+}
+.receipt-modal { width: min(400px, 100%); margin: auto 0; }
+.receipt-paper {
+  background: #ffffff;
+  color: #141414;
+  border-radius: 12px;
+  padding: 20px 22px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.4);
+  font-size: 14px;
+}
+.receipt-club { text-align: center; font-size: 19px; font-weight: 800; }
+.receipt-sub { text-align: center; margin-top: 4px; color: #444; font-size: 13px; }
+.receipt-divider { border-top: 1px dashed #999; margin: 10px 0; }
+.receipt-lines { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.receipt-lines > div { display: flex; justify-content: space-between; gap: 12px; }
+.receipt-lines dt { color: #555; margin: 0; }
+.receipt-lines dd { margin: 0; font-weight: 600; text-align: end; }
+.receipt-total { display: flex; justify-content: space-between; align-items: center; font-size: 16px; }
+.receipt-thanks { text-align: center; margin-top: 16px; font-size: 13px; color: #444; }
+.receipt-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; }
+
+/* Product sales receipt */
+.receipt-voided {
+  margin: 8px auto 0;
+  width: fit-content;
+  padding: 2px 10px;
+  border: 1px solid #b91c1c;
+  border-radius: 999px;
+  color: #b91c1c;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+.receipt-items { display: flex; flex-direction: column; gap: 8px; }
+.receipt-item { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.receipt-item-name { font-weight: 700; }
+.receipt-item-sub { color: #555; font-size: 12px; margin-top: 2px; }
+.receipt-item-total { font-weight: 700; white-space: nowrap; }
+.receipt-row { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; color: #444; margin-bottom: 4px; }
+
+/* Product sales & inventory */
+.qty-input { width: 96px; }
+.ledger-table { font-size: 0.9rem; }
+.ledger-table th, .ledger-table td { padding: 8px 5px; white-space: nowrap; }
+
+@media print {
+  body:has(.receipt-overlay) .app,
+  body:has(.receipt-overlay) .toast-stack { display: none !important; }
+  body:has(.receipt-overlay) { background: #ffffff !important; }
+  .receipt-overlay {
+    position: static !important;
+    background: transparent !important;
+    padding: 0 !important;
+    display: block !important;
+    overflow: visible !important;
+  }
+  .receipt-modal { width: 100% !important; max-width: 380px !important; margin: 0 auto !important; }
+  .receipt-paper {
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    padding: 8px 4px !important;
+    border: 1px solid #ccc !important;
+  }
+  .receipt-actions { display: none !important; }
+}

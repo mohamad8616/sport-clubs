@@ -4,21 +4,19 @@ import { FormEvent, useEffect, useState } from "react";
 import { api, Lang } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { applyTheme, isTheme, THEMES, THEME_SWATCH, Theme } from "@/lib/theme";
-import { useAction, useErrorText } from "./common";
+import { useAction, useErrorText, useSaveShortcut } from "./common";
+import { useToast } from "./Toast";
 import { Prices } from "./Prices";
-import { BackupPanel } from "./BackupPanel";
 import { ServicesPanel } from "./ServicesPanel";
 
 export function Settings({
   manager,
   clubName,
   onClubName,
-  onRestored,
 }: {
   manager: boolean;
   clubName: string;
   onClubName: (name: string) => void;
-  onRestored: () => void;
 }) {
   const { t, lang, setLang } = useI18n();
   const errorText = useErrorText();
@@ -26,6 +24,7 @@ export function Settings({
   const [theme, setThemeState] = useState<Theme>("dark");
   const [name, setName] = useState(clubName);
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     api
@@ -38,11 +37,16 @@ export function Settings({
     setName(clubName);
   }, [clubName]);
 
-  async function saveName(e: FormEvent) {
-    e.preventDefault();
+  async function saveName(e?: FormEvent) {
+    e?.preventDefault();
+    if (busy || !manager) return;
+    setBusy(true);
     const ok = await run(() => api.updateClubName(name.trim()), "toast_club_saved");
+    setBusy(false);
     if (ok) onClubName(name.trim());
   }
+
+  useSaveShortcut(() => void saveName(), busy || !manager);
 
   async function chooseTheme(th: Theme) {
     const ok = await run(() => api.setTheme(th), "toast_theme_changed");
@@ -79,7 +83,7 @@ export function Settings({
         {manager && (
           <div className="row">
             <span />
-            <button type="submit" className="btn btn-primary">
+            <button type="submit" className="btn btn-primary" disabled={busy}>
               {t("save")}
             </button>
           </div>
@@ -90,7 +94,7 @@ export function Settings({
 
       {manager && <ServicesPanel />}
 
-      {manager && <BackupPanel onRestored={onRestored} />}
+      <ChangePasswordPanel />
 
       <div className="panel">
         <h2 className="subtitle">{t("theme_title")}</h2>
@@ -130,8 +134,100 @@ export function Settings({
           >
             {t("language_fa")}
           </button>
+          <button
+            type="button"
+            className={`btn ${lang === "ku" ? "btn-primary" : ""}`}
+            onClick={() => chooseLang("ku")}
+          >
+            {t("language_ku")}
+          </button>
         </div>
       </div>
     </section>
+  );
+}
+
+/** Self-service password change available to every signed-in role. */
+function ChangePasswordPanel() {
+  const { t } = useI18n();
+  const errorText = useErrorText();
+  const toast = useToast();
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [repeat, setRepeat] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e?: FormEvent) {
+    e?.preventDefault();
+    if (busy) return;
+    setError("");
+    if (next !== repeat) {
+      setError(t("err_password_mismatch"));
+      return;
+    }
+    setBusy(true);
+    try {
+      await api.changeMyPassword(current, next);
+      toast.success(t("toast_password_changed"));
+      setCurrent("");
+      setNext("");
+      setRepeat("");
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  useSaveShortcut(() => void submit(), busy || !current || !next || !repeat);
+
+  return (
+    <form className="panel" onSubmit={submit}>
+      <h2 className="subtitle">{t("password_security_title")}</h2>
+      <div className="grid-2">
+        <div className="field">
+          <label htmlFor="cur-pass">{t("current_password")}</label>
+          <input
+            id="cur-pass"
+            type="password"
+            className="input"
+            autoComplete="current-password"
+            value={current}
+            onChange={(e) => setCurrent(e.target.value)}
+          />
+        </div>
+        <span />
+        <div className="field">
+          <label htmlFor="new-pass">{t("new_password")}</label>
+          <input
+            id="new-pass"
+            type="password"
+            className="input"
+            autoComplete="new-password"
+            value={next}
+            onChange={(e) => setNext(e.target.value)}
+          />
+        </div>
+        <div className="field">
+          <label htmlFor="rep-pass">{t("password_repeat")}</label>
+          <input
+            id="rep-pass"
+            type="password"
+            className="input"
+            autoComplete="new-password"
+            value={repeat}
+            onChange={(e) => setRepeat(e.target.value)}
+          />
+        </div>
+      </div>
+      {error && <p className="error">{error}</p>}
+      <div className="row">
+        <span />
+        <button type="submit" className="btn btn-primary" disabled={busy || !current || !next || !repeat}>
+          {t("change_password_btn")}
+        </button>
+      </div>
+    </form>
   );
 }

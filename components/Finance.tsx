@@ -5,10 +5,12 @@ import { useConfirm } from "@/lib/confirm";
 import { api, Expense, Report } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { currentJalali, jalaliMonthBounds, toIso } from "@/lib/period";
-import { formatToman } from "@/lib/money";
+import { formatToman, parseMoneyInput } from "@/lib/money";
 import { num } from "@/lib/time";
 import { FA_MONTHS } from "@/lib/jalali";
-import { useAction, useErrorText } from "./common";
+import { saveCsvFile } from "@/lib/csv";
+import { MoneyInput, useAction, useErrorText, useSaveShortcut } from "./common";
+import { useToast } from "./Toast";
 import { OtherIncome } from "./OtherIncome";
 import { Select } from "./Select";
 
@@ -26,6 +28,45 @@ export function Finance() {
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [error, setError] = useState("");
   const [version, setVersion] = useState(0);
+  const [exporting, setExporting] = useState(false);
+  const toast = useToast();
+
+  async function exportReport() {
+    if (!report || exporting) return;
+    setExporting(true);
+    try {
+      const rows: (string | number)[][] = [
+        [t("csv_col_section"), t("csv_col_item"), t("csv_col_count"), t("expense_amount")],
+        ...report.income_by_plan.map((p) => [
+          t("income_by_plan"),
+          t(`plan_${p.plan_key}`),
+          p.count,
+          p.amount,
+        ]),
+        ...report.other_income_by_service.map((s) => [
+          t("income_section"),
+          s.title,
+          s.count,
+          s.amount,
+        ]),
+        ...expenses.map((e) => [t("expenses"), e.title, 1, e.amount]),
+        [t("products_title"), t("report_revenue"), report.product_sales_count, report.product_sales_total],
+        [t("products_title"), t("report_cogs"), "", report.product_cogs_total],
+        [t("products_title"), t("report_gross_profit"), "", report.product_profit_total],
+        [t("net_profit"), "", report.sales_count, report.net],
+      ];
+      await saveCsvFile(
+        t("export_csv"),
+        `gym-report-${bounds.from}-to-${bounds.to}.csv`,
+        rows,
+      );
+      toast.success(t("toast_exported"));
+    } catch (e) {
+      toast.error(errorText(e));
+    } finally {
+      setExporting(false);
+    }
+  }
 
   const bounds = useMemo(() => jalaliMonthBounds(jy, jm), [jy, jm]);
 
@@ -59,6 +100,14 @@ export function Finance() {
     <section className="section">
       <div className="row">
         <h1>{t("accounting_title")}</h1>
+        {report && (
+          <button type="button" className="btn" disabled={exporting} onClick={exportReport}>
+            {t("export_csv")}
+          </button>
+        )}
+      </div>
+      <div className="row">
+        <span className="muted small">{t("month_label")}</span>
         <div className="inline-form">
           <Select
             ariaLabel={t("month_label")}
@@ -84,6 +133,14 @@ export function Finance() {
               <span className="stat-label">{t("income")}</span>
               <span className="stat-value">{formatToman(report.income_total, lang)}</span>
               <span className="muted small">{t("sales_count", { n: num(report.sales_count, lang) })}</span>
+            </div>
+            <div className="stat">
+              <span className="stat-label">{t("report_revenue")}</span>
+              <span className="stat-value">{formatToman(report.product_sales_total, lang)}</span>
+              <span className="muted small">
+                {t("report_cogs")}: {formatToman(report.product_cogs_total, lang)} ·{" "}
+                {t("report_gross_profit")}: {formatToman(report.product_profit_total, lang)}
+              </span>
             </div>
             <div className="stat">
               <span className="stat-label">{t("expenses")}</span>
@@ -133,6 +190,36 @@ export function Finance() {
                 </table>
               )}
             </div>
+          </div>
+
+          <div className="panel">
+            <h2 className="subtitle">{t("finance_product_panel")}</h2>
+            <p className="muted small">{t("finance_product_note")}</p>
+            <table className="table">
+              <tbody>
+                <tr>
+                  <td>{t("report_revenue")}</td>
+                  <td className="muted small">
+                    {t("sales_count", { n: num(report.product_sales_count, lang) })}
+                  </td>
+                  <td className="num">{formatToman(report.product_sales_total, lang)}</td>
+                </tr>
+                <tr>
+                  <td>{t("report_cogs")}</td>
+                  <td />
+                  <td className="num">{formatToman(report.product_cogs_total, lang)}</td>
+                </tr>
+                <tr>
+                  <td>
+                    <strong>{t("report_gross_profit")}</strong>
+                  </td>
+                  <td />
+                  <td className="num">
+                    <strong>{formatToman(report.product_profit_total, lang)}</strong>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
           </div>
         </>
       )}
@@ -191,8 +278,9 @@ function ExpenseForm({ from, to, onSaved }: { from: string; to: string; onSaved:
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  async function submit(e: FormEvent) {
-    e.preventDefault();
+  async function submit(e?: FormEvent) {
+    e?.preventDefault();
+    if (busy) return;
     setError("");
     setBusy(true);
     const ok = await run(
@@ -201,7 +289,7 @@ function ExpenseForm({ from, to, onSaved }: { from: string; to: string; onSaved:
           spent_on: spentOn,
           title,
           category,
-          amount: Math.round(Number(amount)),
+          amount: parseMoneyInput(amount),
         }),
       "toast_expense_added",
     );
@@ -212,6 +300,8 @@ function ExpenseForm({ from, to, onSaved }: { from: string; to: string; onSaved:
       onSaved();
     }
   }
+
+  useSaveShortcut(() => void submit(), busy);
 
   return (
     <form className="panel" onSubmit={submit}>
@@ -232,14 +322,11 @@ function ExpenseForm({ from, to, onSaved }: { from: string; to: string; onSaved:
         </div>
         <div className="field">
           <label htmlFor="exp-amount">{t("expense_amount")}</label>
-          <input
+          <MoneyInput
             id="exp-amount"
-            type="number"
-            min={1}
-            dir="ltr"
             className="input"
             value={amount}
-            onChange={(e) => setAmount(e.target.value)}
+            onChange={setAmount}
           />
         </div>
         <div className="field">

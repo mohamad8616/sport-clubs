@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 
-export type Lang = "en" | "fa";
+export type Lang = "en" | "fa" | "ku";
 export type ClubType = "gym" | "martial_arts";
 
 export interface AppStateInfo {
@@ -35,9 +35,33 @@ export interface Member {
   id: number;
   first_name: string;
   last_name: string;
+  phone: string;
   active: boolean;
   checked_in_today: boolean;
   is_guest: boolean;
+}
+
+export interface ExpiringMember {
+  member_id: number;
+  first_name: string;
+  last_name: string;
+  phone: string;
+  end_date: string;
+  days_left: number;
+}
+
+export interface DashboardSummary {
+  total_members: number;
+  active_members: number;
+  checked_in_today: number;
+  expiring: ExpiringMember[];
+  today_sales_count: number;
+  today_income: number;
+  today_other_income: number;
+  today_product_sales: number;
+  today_product_profit: number;
+  today_expenses: number;
+  today_net: number;
 }
 
 export interface CheckIn {
@@ -182,9 +206,161 @@ export interface Report {
   income_by_plan: PlanIncome[];
   other_income_total: number;
   other_income_by_service: ServiceIncome[];
+  product_sales_count: number;
+  product_sales_total: number;
+  product_cogs_total: number;
+  product_profit_total: number;
   expense_total: number;
   expense_by_category: CategoryTotal[];
   net: number;
+}
+
+export interface Product {
+  id: number;
+  name: string;
+  category: string;
+  unit: string;
+  barcode: string;
+  sale_price: number;
+  min_stock: number;
+  stock_qty: number;
+  avg_cost: number | null;
+  stock_value: number | null;
+  active: boolean;
+  low_stock: boolean;
+}
+
+export interface ProductInput {
+  name: string;
+  category: string;
+  unit: string;
+  barcode: string;
+  sale_price: number;
+  min_stock: number;
+}
+
+export interface PurchaseItemInput {
+  product_id: number;
+  quantity: number;
+  unit_cost: number;
+}
+
+export interface PurchaseInput {
+  purchased_on: string;
+  supplier: string;
+  reference: string;
+  extra_cost: number;
+  note: string;
+  items: PurchaseItemInput[];
+}
+
+export interface PurchaseItemView {
+  id: number;
+  product_id: number;
+  product_name: string;
+  quantity: number;
+  unit_cost: number;
+  extra_alloc: number;
+  line_total: number;
+}
+
+export interface PurchaseRow {
+  id: number;
+  purchased_on: string;
+  supplier: string;
+  reference: string;
+  extra_cost: number;
+  note: string;
+  items_total: number;
+  total_cost: number;
+  created_by: string | null;
+  voided: boolean;
+  items: PurchaseItemView[];
+}
+
+export interface SaleItemInput {
+  product_id: number;
+  quantity: number;
+  unit_price: number;
+}
+
+export interface SaleInput {
+  sold_on: string;
+  member_id: number | null;
+  customer_name: string;
+  discount: number;
+  note: string;
+  items: SaleItemInput[];
+}
+
+export interface SaleItemView {
+  id: number;
+  product_id: number;
+  product_name: string;
+  quantity: number;
+  unit_price: number;
+  line_total: number;
+  unit_cost: number | null;
+  cogs: number | null;
+}
+
+export interface SaleRow {
+  id: number;
+  sold_on: string;
+  member: string | null;
+  customer_name: string;
+  subtotal: number;
+  discount: number;
+  total: number;
+  note: string;
+  created_by: string | null;
+  voided: boolean;
+  cogs: number | null;
+  profit: number | null;
+  items: SaleItemView[];
+}
+
+export interface ProductSalesTotal {
+  product_id: number;
+  name: string;
+  quantity: number;
+  revenue: number;
+  cogs: number;
+  profit: number;
+}
+
+export interface LowStockItem {
+  product_id: number;
+  name: string;
+  unit: string;
+  stock_qty: number;
+  min_stock: number;
+}
+
+export interface ProductReport {
+  revenue: number;
+  cogs: number;
+  gross_profit: number;
+  sales_count: number;
+  purchases_total: number;
+  purchases_count: number;
+  inventory_value: number;
+  inventory_retail_value: number;
+  inventory_units: number;
+  top_products: ProductSalesTotal[];
+  low_stock: LowStockItem[];
+}
+
+export interface StockMovement {
+  id: number;
+  moved_on: string;
+  kind: string;
+  ref_id: number;
+  qty_delta: number;
+  value_delta: number;
+  unit_cost: number;
+  balance_qty: number;
+  balance_value: number;
 }
 
 export const api = {
@@ -195,6 +371,10 @@ export const api = {
     invoke<User>("login", { username, password }),
   logout: () => invoke<void>("logout"),
   getCurrentUser: () => invoke<User | null>("get_current_user"),
+  changeMyPassword: (currentPassword: string, newPassword: string) =>
+    invoke<void>("change_my_password", {
+      input: { current_password: currentPassword, new_password: newPassword },
+    }),
 
   listAccounts: () => invoke<AccountInfo[]>("list_accounts"),
   createAccount: () => invoke<string>("create_account"),
@@ -209,19 +389,23 @@ export const api = {
 
   backupDatabase: (dest: string) => invoke<void>("backup_database", { dest }),
   restoreDatabase: (src: string) => invoke<string>("restore_database", { src }),
+  exportTextFile: (dest: string, content: string) =>
+    invoke<void>("export_text_file", { dest, content }),
 
   updateClubName: (name: string) => invoke<void>("update_club_name", { name }),
 
   listMembers: (search: string) => invoke<Member[]>("list_members", { search }),
-  createMember: (firstName: string, lastName: string, isGuest: boolean) =>
+  createMember: (firstName: string, lastName: string, isGuest: boolean, phone = "") =>
     invoke<number>("create_member", {
-      input: { first_name: firstName, last_name: lastName, is_guest: isGuest },
+      input: { first_name: firstName, last_name: lastName, is_guest: isGuest, phone },
     }),
-  updateMember: (id: number, firstName: string, lastName: string, isGuest: boolean) =>
+  updateMember: (id: number, firstName: string, lastName: string, isGuest: boolean, phone = "") =>
     invoke<void>("update_member", {
       id,
-      input: { first_name: firstName, last_name: lastName, is_guest: isGuest },
+      input: { first_name: firstName, last_name: lastName, is_guest: isGuest, phone },
     }),
+  dashboardSummary: (days = 7) =>
+    invoke<DashboardSummary>("dashboard_summary", { days }),
   setMemberActive: (id: number, active: boolean) =>
     invoke<void>("set_member_active", { id, active }),
   checkIn: (memberId: number) => invoke<void>("check_in", { memberId }),
@@ -231,6 +415,8 @@ export const api = {
   createReceptionist: (username: string, password: string) =>
     invoke<void>("create_receptionist", { input: { username, password } }),
   removeReceptionist: (id: number) => invoke<void>("remove_receptionist", { id }),
+  resetReceptionistPassword: (id: number, password: string) =>
+    invoke<void>("reset_receptionist_password", { input: { id, password } }),
 
   getMemberBilling: (memberId: number) =>
     invoke<Billing>("get_member_billing", { memberId }),
@@ -270,4 +456,25 @@ export const api = {
   listIncome: (from: string, to: string) => invoke<IncomeRow[]>("list_income", { from, to }),
   addIncome: (input: IncomeInput) => invoke<number>("add_income", { input }),
   deleteIncome: (id: number) => invoke<void>("delete_income", { id }),
+
+  listProducts: () => invoke<Product[]>("list_products"),
+  createProduct: (input: ProductInput) => invoke<number>("create_product", { input }),
+  updateProduct: (id: number, input: ProductInput) =>
+    invoke<void>("update_product", { id, input }),
+  setProductActive: (id: number, active: boolean) =>
+    invoke<void>("set_product_active", { id, active }),
+  addProductPurchase: (input: PurchaseInput) =>
+    invoke<number>("add_product_purchase", { input }),
+  voidProductPurchase: (id: number) => invoke<void>("void_product_purchase", { id }),
+  listProductPurchases: (from: string, to: string) =>
+    invoke<PurchaseRow[]>("list_product_purchases", { from, to }),
+  addProductSale: (input: SaleInput) => invoke<number>("add_product_sale", { input }),
+  voidProductSale: (id: number) => invoke<void>("void_product_sale", { id }),
+  listProductSales: (from: string, to: string) =>
+    invoke<SaleRow[]>("list_product_sales", { from, to }),
+  getProductSale: (id: number) => invoke<SaleRow>("get_product_sale", { id }),
+  productReport: (from: string, to: string) =>
+    invoke<ProductReport>("product_report", { from, to }),
+  listStockMovements: (productId: number) =>
+    invoke<StockMovement[]>("list_stock_movements", { productId }),
 };

@@ -164,9 +164,14 @@ pub fn get_app_state(state: State<AppState>) -> Result<AppStateInfo, String> {
     })
 }
 
+/// Languages the screens are translated into: English, Persian and Kurdish (Sorani).
+pub fn valid_language(language: &str) -> bool {
+    matches!(language, "en" | "fa" | "ku")
+}
+
 #[tauri::command]
 pub fn set_language(language: String, state: State<AppState>) -> Result<(), String> {
-    if language != "en" && language != "fa" {
+    if !valid_language(&language) {
         return Err("err_language".into());
     }
     let conn = state.db.lock().map_err(err)?;
@@ -238,6 +243,48 @@ pub fn get_current_user(state: State<AppState>) -> Result<Option<User>, String> 
     Ok(state.current_user.lock().map_err(err)?.clone())
 }
 
+#[derive(Deserialize)]
+pub struct ChangePasswordInput {
+    pub current_password: String,
+    pub new_password: String,
+}
+
+fn change_password_inner(
+    conn: &Connection,
+    user_id: i64,
+    current_password: &str,
+    new_password: &str,
+) -> Result<(), String> {
+    if new_password.chars().count() < 8 {
+        return Err("err_password".into());
+    }
+    let hash: String = conn
+        .query_row(
+            "SELECT password_hash FROM users WHERE id = ?1",
+            params![user_id],
+            |r| r.get(0),
+        )
+        .map_err(err)?;
+    if !verify_password(current_password, &hash) {
+        return Err("err_current_password".into());
+    }
+    let new_hash = hash_password(new_password)?;
+    conn.execute(
+        "UPDATE users SET password_hash = ?1 WHERE id = ?2",
+        params![new_hash, user_id],
+    )
+    .map_err(err)?;
+    Ok(())
+}
+
+/// Lets a signed-in user change their own password by confirming their current one.
+#[tauri::command]
+pub fn change_my_password(input: ChangePasswordInput, state: State<AppState>) -> Result<(), String> {
+    let user = crate::access::require_user(&state)?;
+    let conn = state.db.lock().map_err(err)?;
+    change_password_inner(&conn, user.id, &input.current_password, &input.new_password)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -253,6 +300,30 @@ mod tests {
         )
         .unwrap();
         conn
+    }
+
+    #[test]
+    fn changing_password_requires_current_password_and_min_length() {
+        let conn = setup();
+        assert_eq!(
+            change_password_inner(&conn, 1, "wrong", "new-password-123"),
+            Err("err_current_password".to_string())
+        );
+        assert_eq!(
+            change_password_inner(&conn, 1, "correct-horse", "short"),
+            Err("err_password".to_string())
+        );
+        change_password_inner(&conn, 1, "correct-horse", "new-password-123").unwrap();
+        assert!(login_inner(&conn, "owner1", "new-password-123", 100_000).is_ok());
+    }
+
+    #[test]
+    fn accepts_english_persian_and_kurdish_languages() {
+        assert!(valid_language("en"));
+        assert!(valid_language("fa"));
+        assert!(valid_language("ku"));
+        assert!(!valid_language("ar"));
+        assert!(!valid_language(""));
     }
 
     #[test]

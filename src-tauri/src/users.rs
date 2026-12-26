@@ -19,6 +19,12 @@ pub struct StaffInput {
     pub password: String,
 }
 
+#[derive(Deserialize)]
+pub struct ResetPasswordInput {
+    pub id: i64,
+    pub password: String,
+}
+
 fn err<E: ToString>(e: E) -> String {
     e.to_string()
 }
@@ -86,6 +92,27 @@ pub fn remove_receptionist(id: i64, state: State<AppState>) -> Result<(), String
         .execute(
             "DELETE FROM users WHERE id = ?1 AND role = 'receptionist'",
             params![id],
+        )
+        .map_err(err)?;
+    if changed == 0 {
+        return Err("err_receptionist_only".into());
+    }
+    Ok(())
+}
+
+/// Sets a new password for a receptionist without needing their old one (manager only).
+#[tauri::command]
+pub fn reset_receptionist_password(input: ResetPasswordInput, state: State<AppState>) -> Result<(), String> {
+    require_manager(&state)?;
+    if input.password.chars().count() < 8 {
+        return Err("err_password".into());
+    }
+    let hash = hash_password(&input.password)?;
+    let conn = state.db.lock().map_err(err)?;
+    let changed = conn
+        .execute(
+            "UPDATE users SET password_hash = ?1 WHERE id = ?2 AND role = 'receptionist'",
+            params![hash, input.id],
         )
         .map_err(err)?;
     if changed == 0 {

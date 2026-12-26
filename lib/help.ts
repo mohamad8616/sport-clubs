@@ -24,18 +24,21 @@ export const HELP: Record<Lang, HelpSection[]> = {
       ],
     },
     {
-      title: "3. Moving around",
+      title: "3. Moving around and Dashboard",
       items: [
-        "The sidebar on the right (in Persian) or left (in English) opens each part of the program.",
+        "The sidebar on the right (in Persian) or left (in English) opens each part of the program. The app reopens on the page you used last.",
+        "Dashboard (the first item) shows active members, today's check-ins, today's net income (managers), and a list of memberships expiring in the next 7, 14 or 30 days so you can call members before they lapse.",
         "The full-screen button in the sidebar switches between full screen and a normal window. F11 does the same.",
-        "Settings lets you change the theme, the language, the club name and the prices.",
+        "Profile edits your own display details and photo. Settings lets you change the theme, the language, the club name, your password and the prices.",
+        "In most forms, Ctrl+S (Cmd+S) saves without reaching for the mouse. Amount fields group thousands automatically and accept Persian digits.",
       ],
     },
     {
-      title: "4. Members",
+      title: "4. Members, phone numbers and receipts",
       paragraphs: [
-        "Press \"Add member\". Only the first name is required. The last name is optional. Tick \"Guest\" for a visitor who does not need a subscription.",
-        "For a regular member you can also record a subscription at the same time: choose the plan (public classes, half-VIP or VIP) and the number of months. The total price is shown before you save. In martial arts clubs the manager can also choose the member's class.",
+        "Press \"Add member\". Only the first name is required. The last name is optional. Phone number is optional; Persian digits (۰۹۱۲...) are converted automatically. Tick \"Guest\" for a visitor who does not need a subscription.",
+        "Search matches names or phone numbers, and understands both Persian/Arabic letter forms (ي/ی and ك/ک). Your search stays while you switch pages. \"Export CSV\" saves the current list as an Excel-ready UTF-8 file.",
+        "For a regular member you can also record a subscription at the same time: choose the plan (public classes, half-VIP or VIP) and the number of months. The total price is shown before you save. After saving (or selling from Details), a printable payment receipt opens; use \"Print receipt\" or reprint any past payment from Subscription history with \"Receipt\".",
         "Use \"Details\" to see the payment status, add a subscription, change the class or view the subscription history. Use \"Deactivate\" for a member who has left; the member's data is kept.",
       ],
     },
@@ -58,7 +61,7 @@ export const HELP: Record<Lang, HelpSection[]> = {
     {
       title: "7. Check-in",
       paragraphs: [
-        "Use \"Check-in\" when a member arrives. Each member can be checked in once per day. The check-in list shows today's arrivals.",
+        "Use \"Check-in\" when a member arrives. Each member can be checked in once per day. Press Enter to check in the first matching member right away without touching the mouse, then keep typing for the next person. The check-in list shows today's arrivals.",
       ],
     },
     {
@@ -80,28 +83,39 @@ export const HELP: Record<Lang, HelpSection[]> = {
     {
       title: "10. Accounting (manager)",
       paragraphs: [
-        "Choose a month and year in the Jalali calendar. The report shows income from subscriptions and other services, expenses by category, and the net profit. Add expenses such as rent, salaries, equipment and utilities.",
+        "Choose a month and year in the Jalali calendar. The report shows income from subscriptions and other services, expenses by category, and the net profit. Add expenses such as rent, salaries, equipment and utilities. \"Export CSV\" saves the report for Excel.",
       ],
     },
     {
-      title: "11. Staff accounts (manager)",
+      title: "11. Staff accounts and passwords (manager)",
       paragraphs: [
-        "The owner and managers can create receptionist accounts. A receptionist can register members, record check-ins and sell subscriptions, but cannot see accounting or change prices.",
+        "The owner and managers can create receptionist accounts and reset a receptionist's password with \"Reset password\". A receptionist can register members, record check-ins and sell subscriptions, but cannot see accounting or change prices.",
+        "Everyone can change their own password in Settings → \"Change my password\" by entering their current password and a new password of at least 8 characters.",
       ],
     },
     {
-      title: "12. Backup and restore (manager)",
+      title: "12. Product sales and inventory",
       paragraphs: [
-        "In Settings, \"Create backup\" saves all the data of the open club into one file. Keep the file on a USB drive or another disk, not only on this computer.",
-        "\"Restore from backup\" replaces the current data of the open club with the backup. Before it does, the current data is copied automatically into the app folder. After a restore, sign in again.",
+        "Open \"Product sales\" in the sidebar. Managers first add the products they sell (drinks, sportswear, sports equipment, supplements and other goods) in \"Products & stock\", with a category, unit, sale price and optional barcode and low-stock alert level.",
+        "In \"Wholesale purchases\" (managers) record what you bought from suppliers: date, supplier, invoice number, items with quantity and unit cost, and any freight or other purchase costs. The extra costs are added to the cost of the goods and shared across the items by value. Inventory is an asset: purchases increase stock and inventory value, and are not recorded as expenses.",
+        "In \"Sell products\" (all staff) choose a product, quantity and price, add one or more items to the sale, optionally pick a member or type a customer name, apply a discount and complete the sale. Stock is reduced automatically, cost of goods sold is calculated with the moving weighted average method, and a printable sales receipt opens. The same product cannot be sold below zero stock.",
+        "Each sale can be voided by a manager from \"Sales history\"; the stock returns to the warehouse and the revenue is reversed. A purchase can only be voided while its goods have not been sold. If a purchase is entered with an earlier date, costs are recalculated automatically.",
+        "\"Inventory report\" shows product revenue, cost of goods sold, gross profit, purchases, current inventory value at cost and at sale price, sales by product, and low-stock or out-of-stock items. The monthly Accounting report includes product gross profit in net profit, and each product has a \"Stock card\" showing every purchase and sale with its running balance.",
       ],
     },
     {
-      title: "13. Problems",
+      title: "13. Backup and restore (manager)",
+      paragraphs: [
+        "Open \"Backup & restore\" in the sidebar. In the \"Get a backup of data\" card, press \"Create backup\" and choose where to save the `.db` file. Keep the file on a USB drive or another disk, not only on this computer.",
+        "In the \"Restore from a backup file\" card, press \"Restore from backup\" and choose a `.db` backup file. It replaces the current data of the open club. Before it does, the current data is copied automatically into the app folder. After a restore, sign in again.",
+      ],
+    },
+    {
+      title: "14. Problems",
       items: [
         "The app does not open: restart the computer and try again. If it still fails, send the message shown to the developer (see About).",
         "A name or price looks wrong: check the member's details, or Settings → Services and prices.",
-        "Forgotten password: there is no reset. A manager can create a new receptionist or owner account only from inside the club. Keep a backup so the club can be restored.",
+        "Forgotten receptionist password: a manager can set a new one in the Staff page. Forgotten owner password: there is no automatic owner reset, so keep your password safe and keep regular backups.",
       ],
     },
   ],
@@ -121,18 +135,21 @@ export const HELP: Record<Lang, HelpSection[]> = {
       ],
     },
     {
-      title: "۳. جابه‌جایی در برنامه",
+      title: "۳. جابه‌جایی و داشبورد",
       items: [
-        "منوی کناری (در سمت راست) هر بخش برنامه را باز می‌کند.",
+        "منوی کناری (در سمت راست) هر بخش برنامه را باز می‌کند. برنامه در آخرین صفحه‌ای که باز داشته‌اید دوباره باز می‌شود.",
+        "«داشبورد» (گزینه اول) اعضای فعال، حضور امروز، سود خالص امروز (برای مدیر) و فهرست اشتراک‌هایی را نشان می‌دهد که طی ۷، ۱۴ یا ۳۰ روز آینده تمام می‌شوند تا پیش از انقضا با اعضا تماس بگیرید.",
         "دکمه تمام صفحه در منوی کناری بین تمام صفحه و حالت پنجره جابه‌جا می‌کند. کلید F11 همین کار را می‌کند.",
-        "در «تنظیمات» می‌توانید پوسته رنگی، زبان، نام باشگاه و قیمت‌ها را تغییر دهید.",
+        "«پروفایل» مشخصات و عکس خودتان را تغییر می‌دهد. در «تنظیمات» می‌توانید پوسته رنگی، زبان، نام باشگاه، رمز عبور خود و قیمت‌ها را تغییر دهید.",
+        "در بیشتر فرم‌ها با Ctrl+S فرم ذخیره می‌شود. فیلدهای مبلغ سه‌رقمی جدا می‌کنند و ارقام فارسی را هم می‌پذیرند.",
       ],
     },
     {
-      title: "۴. اعضا",
+      title: "۴. اعضا، شماره تلفن و رسید",
       paragraphs: [
-        "روی «افزودن عضو» بزنید. فقط نام الزامی است و نام خانوادگی اختیاری است. برای مهمانی که اشتراک ماهانه ندارد، گزینه «مهمان» را فعال کنید.",
-        "برای عضو عادی می‌توانید همان لحظه اشتراک هم ثبت کنید: طرح (کلاس‌های عمومی، نیمه VIP یا VIP) و تعداد ماه را انتخاب کنید. مبلغ کل پیش از ذخیره نمایش داده می‌شود. در باشگاه‌های رزمی، مدیر می‌تواند کلاس عضو را هم انتخاب کند.",
+        "روی «افزودن عضو» بزنید. فقط نام الزامی است و نام خانوادگی اختیاری است. شماره تلفن هم اختیاری است و ارقام فارسی (۰۹۱۲...) خودکار تبدیل می‌شوند. برای مهمانی که اشتراک ماهانه ندارد، گزینه «مهمان» را فعال کنید.",
+        "جستجو بر اساس نام یا شماره تلفن کار می‌کند و شکل‌های عربی و فارسی حروف (ي/ی و ك/ک) را با هم می‌شناسد. متن جستجو هنگام جابه‌جایی بین صفحه‌ها حفظ می‌شود. با «خروجی CSV» فهرست فعلی را در قالب فایل مناسب اکسل ذخیره کنید.",
+        "برای عضو عادی می‌توانید همان لحظه اشتراک هم ثبت کنید: طرح (کلاس‌های عمومی، نیمه VIP یا VIP) و تعداد ماه را انتخاب کنید. مبلغ کل پیش از ذخیره نمایش داده می‌شود. پس از ذخیره (یا فروش اشتراک در «جزئیات»)، رسید پرداخت باز می‌شود؛ با «چاپ رسید» آن را چاپ کنید. رسید پرداخت‌های قبلی هم با دکمه «رسید» در سابقه اشتراک‌ها قابل چاپ است.",
         "با «جزئیات» وضعیت پرداخت را ببینید، اشتراک جدید ثبت کنید، کلاس را تغییر دهید یا سابقه اشتراک‌ها را ببینید. برای عضوی که رفته است «غیرفعال‌سازی» را بزنید؛ اطلاعات او حفظ می‌شود.",
       ],
     },
@@ -155,7 +172,7 @@ export const HELP: Record<Lang, HelpSection[]> = {
     {
       title: "۷. ثبت حضور",
       paragraphs: [
-        "وقتی عضو می‌آید از «ثبت حضور» استفاده کنید. هر عضو در هر روز یک بار ثبت حضور می‌شود. فهرست ثبت حضور، حضورهای امروز را نشان می‌دهد.",
+        "وقتی عضو می‌آید از «ثبت حضور» استفاده کنید. هر عضو در هر روز یک بار ثبت حضور می‌شود. با زدن Enter اولین عضوِ پیدا‌شده بلافاصله ثبت حضور می‌شود تا بدون ماوس بتوانید حضورهای پیاپی را سریع ثبت کنید. فهرست ثبت حضور، حضورهای امروز را نشان می‌دهد.",
       ],
     },
     {
@@ -177,28 +194,150 @@ export const HELP: Record<Lang, HelpSection[]> = {
     {
       title: "۱۰. حسابداری (مدیر)",
       paragraphs: [
-        "ماه و سال شمسی را انتخاب کنید. گزارش، درآمد اشتراک‌ها و سایر خدمات، هزینه‌ها به تفکیک دسته و سود خالص را نشان می‌دهد. هزینه‌هایی مثل اجاره، حقوق، تجهیزات و قبوض را ثبت کنید.",
+        "ماه و سال شمسی را انتخاب کنید. گزارش، درآمد اشتراک‌ها و سایر خدمات، هزینه‌ها به تفکیک دسته و سود خالص را نشان می‌دهد. هزینه‌هایی مثل اجاره، حقوق، تجهیزات و قبوض را ثبت کنید. با «خروجی CSV» گزارش را برای اکسل ذخیره کنید.",
       ],
     },
     {
-      title: "۱۱. حساب‌های کارکنان (مدیر)",
+      title: "۱۱. حساب‌های کارکنان و رمز عبور (مدیر)",
       paragraphs: [
-        "مالک و مدیران می‌توانند حساب پذیرش بسازند. پذیرش می‌تواند عضو ثبت کند، حضور ثبت کند و اشتراک بفروشد، اما حسابداری را نمی‌بیند و قیمت‌ها را تغییر نمی‌دهد.",
+        "مالک و مدیران می‌توانند حساب پذیرش بسازند و با «بازنشانی رمز عبور» رمز پذیرش را عوض کنند. پذیرش می‌تواند عضو ثبت کند، حضور ثبت کند و اشتراک بفروشد، اما حسابداری را نمی‌بیند و قیمت‌ها را تغییر نمی‌دهد.",
+        "همه کاربران می‌توانند در «تنظیمات» ← «تغییر رمز عبور من» با وارد کردن رمز فعلی، رمز جدید خود (حداقل ۸ نویسه) را تغییر دهند.",
       ],
     },
     {
-      title: "۱۲. پشتیبان‌گیری و بازیابی (مدیر)",
+      title: "۱۲. فروش محصولات و انبار",
       paragraphs: [
-        "در تنظیمات، «ساخت نسخه پشتیبان» همه اطلاعات باشگاه باز را در یک فایل ذخیره می‌کند. فایل را روی فلش یا دیسک دیگری نگه دارید، نه فقط روی همین کامپیوتر.",
-        "«بازیابی از نسخه پشتیبان» اطلاعات فعلی باشگاه باز را با نسخه پشتیبان جایگزین می‌کند. پیش از آن، اطلاعات فعلی به‌طور خودکار در پوشه برنامه کپی می‌شود. پس از بازیابی دوباره وارد شوید.",
+        "«فروش محصولات» را در منوی کناری باز کنید. مدیر ابتدا کالاهایی را که می‌فروشید (نوشیدنی، پوشاک ورزشی، وسایل ورزشی، مکمل و سایر کالاها) در بخش «کالاها و موجودی» با دسته‌بندی، واحد، قیمت فروش و در صورت نیاز بارکد و حد هشدار موجودی ثبت می‌کند.",
+        "در بخش «خرید عمده» (مدیر) خریدهای خود از تأمین‌کننده را ثبت کنید: تاریخ، تأمین‌کننده، شماره فاکتور، اقلام با تعداد و بهای واحد و هزینه حمل یا سایر هزینه‌های خرید. این هزینه‌های اضافه به بهای کالا افزوده و به نسبت ارزش میان اقلام تقسیم می‌شوند. موجودی انبار یک دارایی است: خریدها موجودی و ارزش انبار را افزایش می‌دهند و هزینه محسوب نمی‌شوند.",
+        "در بخش «فروش محصولات» (همه کارکنان) کالا، تعداد و قیمت را انتخاب کنید، یک یا چند قلم را به فروش اضافه کنید، در صورت نیاز عضو را انتخاب کنید یا نام مشتری را بنویسید، تخفیف بدهید و فروش را ثبت کنید. موجودی خودکار کم می‌شود، بهای تمام‌شده کالای فروش‌رفته با روش میانگین موزون متحرک محاسبه می‌شود و رسید فروش قابل چاپ باز می‌شود. فروش بیش از موجودی ممکن نیست.",
+        "مدیر می‌تواند هر فروش را از «سابقه فروش» باطل کند؛ کالا به انبار برمی‌گردد و درآمد برگشت می‌خورد. خرید تنها زمانی قابل باطل کردن است که کالاهای آن فروخته نشده باشند. اگر خرید با تاریخ قدیمی‌تر ثبت شود، بهای تمام‌شده به‌طور خودکار دوباره محاسبه می‌شود.",
+        "«گزارش انبار و سود» درآمد محصولات، بهای تمام‌شده کالای فروش‌رفته، سود ناخالص، خریدهای دوره، ارزش فعلی موجودی به بهای تمام‌شده و به قیمت فروش، فروش به تفکیک کالا و کالاهای کم‌موجود یا ناموجود را نشان می‌دهد. گزارش ماهانه حسابداری سود ناخالص محصولات را در سود خالص منظور می‌کند و هر کالا «کارت کالا» با تمام خریدها و فروش‌ها و مانده آن دارد.",
       ],
     },
     {
-      title: "۱۳. مشکلات",
+      title: "۱۳. پشتیبان‌گیری و بازیابی (مدیر)",
+      paragraphs: [
+        "«پشتیبان‌گیری و بازیابی» را در منوی کناری باز کنید. در بخش «گرفتن نسخه پشتیبان از اطلاعات» روی «ساخت نسخه پشتیبان» بزنید و محل ذخیره فایل `.db` را انتخاب کنید. فایل را روی فلش یا دیسک دیگری نگه دارید، نه فقط روی همین کامپیوتر.",
+        "در بخش «بازیابی اطلاعات از فایل پشتیبان» روی «بازیابی از نسخه پشتیبان» بزنید و فایل `.db` پشتیبان را انتخاب کنید تا جایگزین اطلاعات فعلی باشگاه باز شود. پیش از آن، اطلاعات فعلی به‌طور خودکار در پوشه برنامه کپی می‌شود. پس از بازیابی دوباره وارد شوید.",
+      ],
+    },
+    {
+      title: "۱۴. مشکلات",
       items: [
         "برنامه باز نمی‌شود: کامپیوتر را دوباره راه‌اندازی کنید. اگر باز هم خطا داد، پیام نمایش‌داده‌شده را برای سازنده بفرستید (در بخش «درباره سازنده»).",
         "نام یا قیمتی اشتباه است: جزئیات عضو، یا تنظیمات → خدمات و قیمت‌ها را بررسی کنید.",
-        "رمز عبور را فراموش کرده‌اید: بازیابی رمز وجود ندارد. نسخه پشتیبان نگه دارید تا باشگاه بازیابی شود.",
+        "فراموشی رمز پذیرش: مدیر می‌تواند در صفحه کارکنان رمز جدید بسازد. فراموشی رمز مالک: بازیابی خودکار رمز مالک وجود ندارد؛ رمز را امن نگه دارید و به‌طور منظم نسخه پشتیبان بگیرید.",
+      ],
+    },
+  ],
+  ku: [
+    {
+      title: "١. یەکەم دەستپێکردن",
+      paragraphs: [
+        "لە یەکەم جاردا، زمان هەڵبژێرە، پاشان جۆری یانە (لەشجوانی یان هونەرە جەنگییەکان)، ناوی یانە و هەژماری خاوەن. ناوی بەکارهێنەر لە ٣ تا ٣٢ پیت، ژمارە یان هێڵی ژێرەوە بەکاربهێنە، و وشەی نهێنی لانیکەم ٨ پیت بێت. وشەی نهێنی دوو جار بنووسە؛ هەردوو دەبێت یەکسان بن.",
+        "ناوی بەکارهێنەر و وشەی نهێنی خاوەن لە شوێنێکی سەلامەت بهێڵەوە. ئەوان تەنها ڕێگای چوونەژوورەوەن بۆ یانەکە.",
+      ],
+    },
+    {
+      title: "٢. چوونەژوورەوە و چەند یانە",
+      paragraphs: [
+        "لە شاشەی چوونەژوورەوە، یانەکە لە لیستی هەڵبژاردن هەڵبژێرە، پاشان ناوی بەکارهێنەر و وشەی نهێنیت بنووسە. دوای پێنج وشەی نهێنی هەڵە، هەژمارەکە بۆ یەک خولەک داخراو دەبێت؛ هەر هەڵەیەکی تر ماوەی چاوەڕوانی دوو هێندە دەکات، تا پازدە خولەک. وشەی نهێنی دروست ژماردنەکە پاک دەکاتەوە.",
+        "«دروستکردنی هەژماری نوێ» دابگرە بۆ دەستپێکردنی یانەیەکی جیاواز. زانیارییەکانی هەرگیز لەگەڵ یانەکانی تر تێکەڵ نابێت.",
+      ],
+    },
+    {
+      title: "٣. جوڵەکردن و داشبۆرد",
+      items: [
+        "مێنیوی لاوەکی لە بەشی ڕاست (بە کوردی و فارسی) یان چەپ (بە ئینگلیزی) هەر بەشێکی بەرنامەکە دەکاتەوە. ئەپەکە لەو پەڕەیە دەکرێتەوە کە دوایین جار بەکارتهێناوە.",
+        "داشبۆرد (یەکەم بەند) ئەندامانی چالاک، ئامادەبوونەکانی ئەمڕۆ، قازانجی سافی ئەمڕۆ (بۆ بەڕێوەبەران) و لیستی ئەشتراکەکانی کۆتاییهاتنیان لە ٧، ١٤ یان ٣٠ ڕۆژی داهاتوودا نیشان دەدات، بۆ ئەوەی پێش کۆتاییهاتن پەیوەندی بە ئەندامانەوە بکەیت.",
+        "دوگمەی پڕ بە شاشە لە مێنیوی لاوەکی لە نێوان پڕ بە شاشە و پەنجەرەی ئاسایی دەگۆڕێت. F11 هەمان کار دەکات.",
+        "پرۆفایل زانیارییەکانی پیشاندانی خۆت و وێنەکەت دەستکاری دەکات. ڕێکخستنەکان ڕێگەت پێدەدات ڕووکار، زمان، ناوی یانە، وشەی نهێنی خۆت و نرخەکان بگۆڕیت.",
+        "لە زۆربەی فۆڕمەکاندا، Ctrl+S (Cmd+S) بێ ئەوەی دەست بۆ ماوس ببەیت پاشەکەوت دەکات. خانەکانی بڕ خۆکارانە هەزارەکان جیادەکەنەوە و ژمارە فارسی و عەرەبییەکانیش وەردەگرن.",
+      ],
+    },
+    {
+      title: "٤. ئەندامان، ژمارە تەلەفۆن و وەسڵەکان",
+      paragraphs: [
+        "«زیادکردنی ئەندام» دابگرە. تەنها ناوی یەکەم پێویستە. ناوی خێزانی ئارەزوومەندانەیە. ژمارە تەلەفۆن ئارەزوومەندانەیە؛ ژمارە فارسییەکان (۰۹۱۲...) بە شێوەیەکی خۆکار دەگۆڕدرێن. «میوان» نیشان بکە بۆ سەردانکەرێک کە پێویستی بە ئەشتراک نییە.",
+        "گەڕان ناو یان ژمارە تەلەفۆن دەگەڕێت و شێوەکانی پیتی فارسی/عەرەبی (ي/ی و ك/ک) دەناسێت. گەڕانەکەت کاتێک لە پەڕەکان دەگۆڕیت دەمێنێتەوە. «هەناردەکردنی CSV» لیستی ئێستا وەک فایلێکی UTF-8 بۆ ئێکسڵ پاشەکەوت دەکات.",
+        "بۆ ئەندامێکی ئاسایی دەتوانیت هەمان کات ئەشتراکیش تۆمار بکەیت: پلان (پۆلە گشتییەکان، نیوە VIP یان VIP) و ژمارەی مانگەکان هەڵبژێرە. کۆی نرخ پێش پاشەکەوتکردن پیشان دەدرێت. دوای پاشەکەوتکردن (یان فرۆشتن لە «وردەکارییەکان»)، وەسڵی پارەدانی چاپکراو دەکرێتەوە؛ «چاپکردنی وەسڵ» دابگرە، یان هەر پارەدانێکی پێشووتر لە مێژووی ئەشتراک بە «وەسڵ» دووبارە چاپ بکە.",
+        "«وردەکارییەکان» بەکاربهێنە بۆ بینینی دۆخی پارەدان، زیادکردنی ئەشتراک، گۆڕینی پۆل یان بینینی مێژووی ئەشتراک. «ناچالاککردن» بۆ ئەندامێک کە ڕۆیشتووە بەکاربهێنە؛ زانیارییەکانی دەپارێزرێت.",
+      ],
+    },
+    {
+      title: "٥. ڕەنگەکانی پارەدان",
+      items: [
+        "سەوز (پارەدراو): زیاتر لە ٧ ڕۆژ ماوە.",
+        "پرتەقاڵی (نزیکە لە کۆتایی): ٧ ڕۆژ یان کەمتر ماوە.",
+        "سوور (بێ ئەشتراک): ئەشتراکی چالاک نییە، یان کۆتایی هاتووە.",
+        "شین (میوان): میوانە و ئەشتراکی نییە.",
+      ],
+    },
+    {
+      title: "٦. ئەشتراکەکان",
+      paragraphs: [
+        "ئەشتراک بۆ ماوەی چەند مانگێکی کۆچییە. ئەگەر ئەندام هێشتا کاتێکی ماوە، ئەشتراکی نوێ کاتێک ئەشتراکی ئێستا کۆتایی دێت دەست پێدەکات، بۆ ئەوەی هیچ ڕۆژێک لەدەست نەچێت.",
+        "تەنها بەڕێوەبەر دەتوانێت ئەشتراک هەڵبوەشێنێتەوە، و تەنها دوایین ئەشتراک. ئەشتراکی هەڵوەشێنراوەتەوە دیگر وەک پارەدراو یان داهات هەژمار ناکرێت، بەڵام لە مێژوودا دەمێنێتەوە.",
+      ],
+    },
+    {
+      title: "٧. ئامادەبوون",
+      paragraphs: [
+        "کاتێک ئەندام دێت «ئامادەبوون» بەکاربهێنە. هەر ئەندامێک ڕۆژانە یەک جار ئامادە دەکرێت. Enter دابگرە بۆ ئامادەکردنی یەکەم ئەندامی گونجاو دەستبەجێ بێ دەست لێدانی ماوس، پاشان بەردەوام بە لە نووسین بۆ کەسی داهاتوو. لیستی ئامادەبوون هاتنەکانی ئەمڕۆ نیشان دەدات.",
+      ],
+    },
+    {
+      title: "٨. پۆلەکان (یانەکانی هونەرە جەنگییەکان)",
+      items: [
+        "پۆلێک بە ناو، ڕۆژەکانی بەڕێوەچوون و کاتی دەستپێکردن و کۆتایی دروست بکە. کاتەکان دەتوانرێت بۆ هەر خولەکێک دیاری بکرێن.",
+        "«پۆلی ئێستا» ئەو پۆلە نیشان دەدات کە ئێستا بەڕێوەدەچێت، یان پۆلی داهاتووی ئەمڕۆ، لەگەڵ ئەندامەکانی و ڕەنگەکانی پارەدانیان. هەر ٣٠ چرکە نوێ دەبێتەوە.",
+        "ئەندامانی ناچالاک لە پۆلەکەدا دەمێننەوە و بە ڕەنگی کاڵ پیشان دەدرێن. «ئامادەبووە» لەتەنیشت ناوەکە واتە ئەندامەکە ئەمڕۆ هاتووە.",
+        "سڕینەوەی پۆل ئەندامەکانی ناسڕێتەوە؛ تەنها لە پۆلەکە لادەبرێن.",
+      ],
+    },
+    {
+      title: "٩. داهاتەکانی تر",
+      paragraphs: [
+        "لە ژمێریاری، ئەو پارەدانانە تۆمار بکە کە ئەشتراک نین: پۆلە تایبەتەکان، انعام و خزمەتگوزارییەکانی تر. خزمەتگوزارییەک هەڵبژێرە بۆ بەکارهێنانی نرخەکەی، یان «هیتر» هەڵبژێرە و بڕێک بنووسە. نرخی هەر خزمەتگوزارییەک لەلایەن بەڕێوەبەر لە ڕێکخستنەکان ← خزمەتگوزارییەکان و نرخەکان دیاری دەکرێت.",
+        "گۆڕینی نرخ دواتر داهاتی تۆمارکراوی پێشوو ناگۆڕێت.",
+      ],
+    },
+    {
+      title: "١٠. ژمێریاری (بەڕێوەبەر)",
+      paragraphs: [
+        "مانگ و ساڵێک لە ڕۆژژمێری کۆچی هەڵبژێرە. ڕاپۆرتەکە داهات لە ئەشتراکەکان و خزمەتگوزارییەکانی تر، خەرجییەکان بەپێی جۆر و قازانجی ساف نیشان دەدات. خەرجییەکانی وەک کرێی شوێن، مووچە، ئامێر و کارەبا و ئاو زیاد بکە. «هەناردەکردنی CSV» ڕاپۆرتەکە بۆ ئێکسڵ پاشەکەوت دەکات.",
+      ],
+    },
+    {
+      title: "١١. هەژمارەکانی کارمەندان و وشەی نهێنی (بەڕێوەبەر)",
+      paragraphs: [
+        "خاوەن و بەڕێوەبەران دەتوانن هەژماری کارمەندی پێشوازی دروست بکەن و بە «سەرلەنوێ دانانی وشەی نهێنی» وشەی نهێنی کارمەندی پێشوازی سەرلەنوێ دابنێن. کارمەندی پێشوازی دەتوانێت ئەندام تۆمار بکات، ئامادەبوون تۆمار بکات و ئەشتراک بفرۆشێت، بەڵام ناتوانێت ژمێریاری ببینێت یان نرخەکان بگۆڕێت.",
+        "هەمووان دەتوانن لە ڕێکخستنەکان ← «گۆڕینی وشەی نهێنی خۆم» بە نووسینی وشەی نهێنی ئێستا و وشەی نهێنی نوێ (لانیکەم ٨ پیت) وشەی نهێنی خۆیان بگۆڕن.",
+      ],
+    },
+    {
+      title: "١٢. فرۆشتنی بەرهەمەکان و کۆگا",
+      paragraphs: [
+        "«فرۆشتنی بەرهەمەکان» لە مێنیوی لاوەکی بکەرەوە. بەڕێوەبەر سەرەتا ئەو بەرهەمانە زیاد دەکات کە دەیانفرۆشن (خواردنەوە، جلوبەرگی وەرزشی، ئامێری وەرزشی، تەواوکەر و کاڵای تر) لە «بەرهەمەکان و کۆگا»، لەگەڵ جۆر، یەکە، نرخی فرۆشتن و بە ئارەزووی خۆی بارکۆد و ئاستی ئاگادارکردنەوەی کەمبوونی کۆگا.",
+        "لە «کڕینی کۆمەڵی» (بەڕێوەبەر) ئەوەی لە دابینکەران کڕیوت تۆمار بکە: بەروار، دابینکەر، ژمارەی پسوولە، بەندەکان لەگەڵ بڕ و تێچووی یەکە، و هەر کرێی گواستنەوە یان خەرجییەکی تری کڕین. ئەم خەرجییە زیادانە بۆ تێچووی کاڵاکان زیاد دەکرێن و بەپێی بەها بەسەر بەندەکان دابەش دەکرێن. کۆگا داراییە: کڕینەکان کۆگا و بەهای کۆگا زیاد دەکەن و وەک خەرجی تۆمار ناکرێن.",
+        "لە «فرۆشتنی بەرهەمەکان» (هەموو کارمەندان) بەرهەم، بڕ و نرخ هەڵبژێرە، یەک یان زیاتر بەند زیاد بکە بۆ فرۆشتنەکە، بە ئارەزووی خۆت ئەندامێک هەڵبژێرە یان ناوی کڕیار بنووسە، داشکاندن دابنێ و فرۆشتنەکە تەواو بکە. کۆگا بە شێوەیەکی خۆکار کەم دەبێتەوە، تێچووی کاڵای فرۆشراو بە شێوازی تێکڕای کێشراوی جوڵاو هەژمار دەکرێت و وەسڵی فرۆشتنی چاپکراو دەکرێتەوە. فرۆشتنی زیاتر لە کۆگا ئەنجام نادرێت.",
+        "بەڕێوەبەر دەتوانێت هەر فرۆشتنێک لە «مێژووی فرۆشتن» هەڵبوەشێنێتەوە؛ کاڵاکان دەگەڕێنەوە کۆگا و داهاتەکە دەگەڕێندرێتەوە. کڕین تەنها کاتێک دەتوانرێت هەڵبوەشێندرێتەوە کە کاڵاکانی نەفرۆشرابن. ئەگەر کڕینێک بە بەرواری کۆنتر تۆمار بکرێت، تێچووەکان بە شێوەیەکی خۆکار دووبارە هەژمار دەکرێن.",
+        "«ڕاپۆرتی کۆگا و قازانج» داهاتی بەرهەمەکان، تێچووی کاڵای فرۆشراو، قازانجی گشتی، کڕینەکانی ماوەکە، بەهای ئێستای کۆگا بە تێچوو و بە نرخی فرۆشتن، فرۆشتن بەپێی بەرهەم و بەرهەمەکانی کەم کۆگا یان نەبوو لە کۆگا نیشان دەدات. ڕاپۆرتی مانگانەی ژمێریاریش قازانجی گشتی بەرهەمەکان لە قازانجی سافدا دەگرێتەوە، و هەر بەرهەمێک «کارتی کاڵا»ی هەیە کە هەموو کڕین و فرۆشتنەکان و ماوەی مانەوەی نیشان دەدات.",
+      ],
+    },
+    {
+      title: "١٣. کۆپی یەدەگ و گەڕاندنەوە (بەڕێوەبەر)",
+      paragraphs: [
+        "«کۆپی یەدەگ و گەڕاندنەوە» لە مێنیوی لاوەکی بکەرەوە. لە بەشی «وەرگرتنی کۆپی یەدەگ لە زانیارییەکان» «دروستکردنی کۆپی یەدەگ» دابگرە و شوێنی پاشەکەوتکردنی فایلی .db هەڵبژێرە. فایلەکە لەسەر فلاش یان دیسکێکی تر بهێڵەوە، نەک تەنها لەسەر ئەم کۆمپیوتەرە.",
+        "لە بەشی «گەڕاندنەوە لە فایلی کۆپی یەدەگ» «گەڕاندنەوە لە کۆپی یەدەگ» دابگرە و فایلێکی .db هەڵبژێرە. ئەمە زانیارییەکانی ئێستای یانەکە دەگۆڕێت. پێش ئەوە، زانیارییەکانی ئێستا بە شێوەیەکی خۆکار لە فۆڵدەری ئەپەکە کۆپی دەکرێن. دوای گەڕاندنەوە، دووبارە بچۆرە ژوورەوە.",
+      ],
+    },
+    {
+      title: "١٤. کێشەکان",
+      items: [
+        "ئەپەکە ناکرێتەوە: کۆمپیوتەرەکە دووبارە ڕێستارت بکە و دووبارە هەوڵ بدە. ئەگەر هێشتا سەرکەوتوو نەبوو، ئەو پەیامەی پیشاندراو بۆ گەشەپێدەر بنێرە (بەشی دەربارەی).",
+        "ناو یان نرخێک هەڵەیە: وردەکارییەکانی ئەندام، یان ڕێکخستنەکان ← خزمەتگوزارییەکان و نرخەکان بپشکنە.",
+        "وشەی نهێنی کارمەندی پێشوازی لەبیرچووە: بەڕێوەبەر دەتوانێت لە پەڕەی کارمەندان یەکێکی نوێ دابنێت. وشەی نهێنی خاوەن لەبیرچووە: سەرلەنوێ دانانی خۆکاری وشەی نهێنی خاوەن بوونی نییە؛ وشەی نهێنی خۆت بپارێزە و بەردەوام کۆپی یەدەگ بهێڵەوە.",
       ],
     },
   ],

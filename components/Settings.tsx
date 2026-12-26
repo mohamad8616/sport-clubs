@@ -134,6 +134,13 @@ export function Settings({
           >
             {t("language_fa")}
           </button>
+          <button
+            type="button"
+            className={`btn ${lang === "ku" ? "btn-primary" : ""}`}
+            onClick={() => chooseLang("ku")}
+          >
+            {t("language_ku")}
+          </button>
         </div>
       </div>
     </section>

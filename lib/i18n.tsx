@@ -3,9 +3,10 @@
 import { createContext, ReactNode, useContext, useEffect, useState } from "react";
 import en from "../locales/en.json";
 import fa from "../locales/fa.json";
+import ku from "../locales/ku.json";
 import type { Lang } from "./api";
 
-const dictionaries: Record<Lang, Record<string, string>> = { en, fa };
+const dictionaries: Record<Lang, Record<string, string>> = { en, fa, ku };
 
 interface I18nContextValue {
   lang: Lang;
@@ -25,8 +26,9 @@ export function I18nProvider({
   const [lang, setLang] = useState<Lang>(initialLang);
 
   useEffect(() => {
-    document.documentElement.lang = lang;
-    document.documentElement.dir = lang === "fa" ? "rtl" : "ltr";
+    // "ckb" is the standard language code for Central Kurdish (Sorani).
+    document.documentElement.lang = lang === "ku" ? "ckb" : lang;
+    document.documentElement.dir = lang === "en" ? "ltr" : "rtl";
   }, [lang]);
 
   const t = (key: string, vars?: Record<string, string | number>) => {

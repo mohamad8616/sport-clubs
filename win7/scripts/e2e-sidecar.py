@@ -69,7 +69,11 @@ def main():
         assert call("get_current_user") is None
 
         # ---- prefs / setup / auth ----
+        call("set_language", language="ku")
+        assert call("get_app_state")["language"] == "ku"
+        call_err("err_language", "set_language", language="ar")
         call("set_language", language="en")
+        assert call("get_app_state")["language"] == "en"
         call("set_theme", theme="dark")
         assert call("get_theme") == "dark"
         call("set_theme", theme="light")

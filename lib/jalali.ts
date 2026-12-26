@@ -4,6 +4,11 @@ export const FA_MONTHS = [
   "فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور",
   "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند",
 ];
+/** Kurdish (Sorani) names of the Jalali months. */
+export const KU_MONTHS = [
+  "خاکەلێوە", "گوڵان", "جۆزەردان", "پووشپەڕ", "گەلاوێژ", "خەرمانان",
+  "ڕەزبەر", "گەڵاڕێزان", "سەرماوەز", "بەفرانبار", "ڕێبەندان", "ڕەشەمە",
+];
 const FA_DIGITS = "۰۱۲۳۴۵۶۷۸۹";
 
 export function toPersianDigits(value: string | number): string {
@@ -49,11 +54,15 @@ export function gregorianToJalali(gy: number, gm: number, gd: number) {
   return { jy, jm, jd };
 }
 
-/** Formats a "YYYY-MM-DD" date. Persian shows the Jalali date with Persian digits. */
+/**
+ * Formats a "YYYY-MM-DD" date. English shows the Gregorian date; Persian and Kurdish show the
+ * Jalali date with their own month names (Persian uses Persian digits, Kurdish uses Latin digits).
+ */
 export function formatDate(iso: string | null, lang: Lang): string {
   if (!iso) return "";
-  if (lang !== "fa") return iso;
+  if (lang === "en") return iso;
   const [gy, gm, gd] = iso.split("-").map(Number);
   const j = gregorianToJalali(gy, gm, gd);
-  return toPersianDigits(`${j.jd} ${FA_MONTHS[j.jm - 1]} ${j.jy}`);
+  if (lang === "fa") return toPersianDigits(`${j.jd} ${FA_MONTHS[j.jm - 1]} ${j.jy}`);
+  return `${j.jd} ${KU_MONTHS[j.jm - 1]} ${j.jy}`;
 }

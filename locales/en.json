@@ -534,5 +534,6 @@
   "err_sale_note": "Note must be 200 characters or fewer.",
   "err_sale_not_found": "Sale not found.",
   "err_sale_voided": "This sale is already voided.",
-  "err_insufficient_stock": "Not enough stock for one of the items on this date."
+  "err_insufficient_stock": "Not enough stock for one of the items on this date.",
+  "language_ku": "Kurdish (Sorani)"
 }

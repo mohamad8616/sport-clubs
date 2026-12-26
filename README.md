@@ -13,7 +13,7 @@ An offline desktop program for gym and martial arts clubs. It runs on Windows an
 - **Staff accounts and passwords:** receptionists can register members and check in, but cannot see accounting. Everyone can change their own password in Settings; managers can reset receptionist passwords in Staff.
 - **Backup & restore section:** a dedicated sidebar page (managers only) with separate **Get a backup of data** and **Restore from a backup file** cards. One `.db` file holds all the data of a club.
 - **Several clubs:** each club has its own database, so creating a new club never changes another.
-- **Persian and English**, right-to-left layout for Persian, and six colour themes.
+- **English, Persian and Kurdish (Sorani)**, with right-to-left layout for Persian and Kurdish, and six colour themes.
 - **Help tab** with instructions for every part of the program.
 
 Technology: [Tauri 2](https://tauri.app) (desktop shell), Rust (backend and database access), SQLite (data), Next.js and React (screens).
@@ -160,7 +160,7 @@ The text of the Help tab is in `lib/help.ts`, in Persian and English.
 app/                   pages and global styles
 components/            screens (members, classes, accounting, settings, help, login ...)
 lib/                   calendar, money, dates, translations helpers, developer details, help text
-locales/               translations (en.json, fa.json, same keys in both)
+locales/               translations (en.json, fa.json, ku.json — same keys in all)
 src-tauri/src/         Rust backend: database, login, subscriptions, classes, income, backup, accounts
 src-tauri/tauri.conf.json   app name, window and bundle settings
 .github/workflows/     automatic Windows and Linux builds

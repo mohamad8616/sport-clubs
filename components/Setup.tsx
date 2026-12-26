@@ -29,7 +29,7 @@ export function LanguageStep({ onDone }: { onDone: () => void }) {
       <div className="card">
         <h1>{t("language_title")}</h1>
         <div className="options">
-          {(["en", "fa"] as Lang[]).map((l) => (
+          {(["en", "fa", "ku"] as Lang[]).map((l) => (
             <button
               key={l}
               type="button"
@@ -39,7 +39,7 @@ export function LanguageStep({ onDone }: { onDone: () => void }) {
                 setLang(l);
               }}
             >
-              {l === "en" ? t("language_en") : t("language_fa")}
+              {t(`language_${l}`)}
             </button>
           ))}
         </div>

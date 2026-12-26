@@ -164,9 +164,14 @@ pub fn get_app_state(state: State<AppState>) -> Result<AppStateInfo, String> {
     })
 }
 
+/// Languages the screens are translated into: English, Persian and Kurdish (Sorani).
+pub fn valid_language(language: &str) -> bool {
+    matches!(language, "en" | "fa" | "ku")
+}
+
 #[tauri::command]
 pub fn set_language(language: String, state: State<AppState>) -> Result<(), String> {
-    if language != "en" && language != "fa" {
+    if !valid_language(&language) {
         return Err("err_language".into());
     }
     let conn = state.db.lock().map_err(err)?;
@@ -310,6 +315,15 @@ mod tests {
         );
         change_password_inner(&conn, 1, "correct-horse", "new-password-123").unwrap();
         assert!(login_inner(&conn, "owner1", "new-password-123", 100_000).is_ok());
+    }
+
+    #[test]
+    fn accepts_english_persian_and_kurdish_languages() {
+        assert!(valid_language("en"));
+        assert!(valid_language("fa"));
+        assert!(valid_language("ku"));
+        assert!(!valid_language("ar"));
+        assert!(!valid_language(""));
     }
 
     #[test]

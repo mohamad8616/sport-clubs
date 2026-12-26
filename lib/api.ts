@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 
-export type Lang = "en" | "fa";
+export type Lang = "en" | "fa" | "ku";
 export type ClubType = "gym" | "martial_arts";
 
 export interface AppStateInfo {

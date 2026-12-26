@@ -132,4 +132,5 @@ view, member phone numbers and CSV export, printable payment receipts, Enter-to-
 dedicated **Backup & restore** sidebar page, Profile page, password change/reset, Persian-digit
 money inputs, Ctrl+S shortcuts and the **Product sales & inventory** section (product catalogue,
 wholesale purchases with capitalised freight, point-of-sale with discounts and receipts, moving
-weighted average COGS, stock cards, low-stock alerts and the inventory / gross-profit report).
+weighted average COGS, stock cards, low-stock alerts and the inventory / gross-profit report),
+in English, Persian and Kurdish (Sorani).

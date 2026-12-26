@@ -3,7 +3,7 @@
 import { ChangeEvent, FormEvent, useEffect, useState } from "react";
 import { api, Profile } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
-import { useErrorText } from "./common";
+import { useErrorText, useSaveShortcut } from "./common";
 
 const EMPTY: Profile = { full_name: "", website: "", email: "", phone: "", photo: "" };
 
@@ -43,10 +43,12 @@ export function ProfilePage({ manager }: { manager: boolean }) {
     const reader = new FileReader();
     reader.onload = () => set("photo", String(reader.result));
     reader.readAsDataURL(file);
+    e.target.value = ""; // allow choosing the same file again later
   }
 
-  async function save(e: FormEvent) {
-    e.preventDefault();
+  async function save(e?: FormEvent) {
+    e?.preventDefault();
+    if (busy || !manager) return;
     setBusy(true);
     setError("");
     setNotice("");
@@ -59,6 +61,8 @@ export function ProfilePage({ manager }: { manager: boolean }) {
       setBusy(false);
     }
   }
+
+  useSaveShortcut(() => void save(), busy || !manager);
 
   return (
     <section className="section">

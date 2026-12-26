@@ -2,14 +2,15 @@
 
 An offline desktop program for gym and martial arts clubs. It runs on Windows and Linux and keeps all data on the computer.
 
-- **Members:** registration, guests, search, details, activate/deactivate, subscription history.
-- **Subscriptions:** monthly plans with prices set by the manager. Renewals start when the current subscription ends. Payment colours show who is paid, who is ending soon, and who is not subscribed.
-- **Check-in:** once per member per day.
+- **Dashboard home:** active/total member counts, today's check-ins, today's net income (managers), and an "Expiring soon" follow-up list (7/14/30 days).
+- **Members:** registration, optional phone number (Persian digits normalized automatically), name/phone search that understands Persian/Arabic letter variants, guests, details, activate/deactivate, subscription history, and Excel-ready CSV export.
+- **Subscriptions and receipts:** monthly plans with prices set by the manager. Renewals start when the current subscription ends. Payment colours show who is paid, who is ending soon, and who is not subscribed. Every sale opens a printable payment receipt, and past payments can be reprinted from subscription history.
+- **Check-in:** once per member per day. Press Enter to check in the first match immediately and keep the cursor in the search box.
 - **Classes (martial arts clubs):** several days per class, any start and end time, a "Current class" page that shows who is in the class now.
 - **Other income:** private classes, tips and other services, with prices set by the manager.
-- **Accounting (managers):** monthly report in the Jalali calendar: income, expenses by category, net profit.
-- **Staff accounts:** receptionists can register members and check in, but cannot see accounting.
-- **Backup and restore:** one file holds all the data of a club.
+- **Accounting (managers):** monthly report in the Jalali calendar: income, expenses by category, net profit, plus CSV report export.
+- **Staff accounts and passwords:** receptionists can register members and check in, but cannot see accounting. Everyone can change their own password in Settings; managers can reset receptionist passwords in Staff.
+- **Backup & restore section:** a dedicated sidebar page (managers only) with separate **Get a backup of data** and **Restore from a backup file** cards. One `.db` file holds all the data of a club.
 - **Several clubs:** each club has its own database, so creating a new club never changes another.
 - **Persian and English**, right-to-left layout for Persian, and six colour themes.
 - **Help tab** with instructions for every part of the program.
@@ -129,10 +130,10 @@ The first club is `gym.db`. Further clubs are in the `accounts` folder, and `acc
 
 ## Backup and restore
 
-In **Settings → Backup and restore** (managers only):
+In the sidebar's dedicated **Backup & restore** page (managers only):
 
-- **Create backup** saves all the data of the open club into one `.db` file.
-- **Restore from backup** replaces the open club's data with the backup. Before it does, the current data is copied to `gym-before-restore-<time>.db` in the app folder. After a restore, sign in again.
+- **Get a backup of data → Create backup** saves all the data of the open club into one `.db` file at the location you pick, then shows the saved path.
+- **Restore from a backup file → Restore from backup** replaces the open club's data with the chosen `.db` backup. Before it does, the current data is copied to `gym-before-restore-<time>.db` in the app folder. After a restore, sign in again.
 
 Keep backups on a USB drive or another disk, not only on the computer that runs the program.
 
@@ -169,7 +170,7 @@ src-tauri/tauri.conf.json   app name, window and bundle settings
 - Passwords are stored as Argon2 hashes, never as plain text.
 - After 5 wrong passwords an account is locked for 1 minute, and each further mistake doubles the wait (up to 15 minutes). The counter survives restarts.
 - Only managers can change prices, void subscriptions, manage staff, see accounting, or create backups. The checks are made in the Rust backend, not only on the screens.
-- There is no password reset. Keep a backup, and keep the owner's password safe.
+- Users can change their own password in Settings with their current password. Managers can reset receptionist passwords in Staff. There is no automatic reset for a forgotten owner password: keep a backup, and keep the owner's password safe.
 
 ## Licence
 

@@ -121,6 +121,7 @@ fn dispatch(cmd: &str, args: &Value, state: &AppState) -> Result<Value, String> 
         )?),
         "logout" => out(auth::logout(s)?),
         "get_current_user" => out(auth::get_current_user(s)?),
+        "change_my_password" => out(auth::change_my_password(arg(args, &["input"])?, s)?),
 
         // ---- accounts (clubs) ----
         "list_accounts" => out(accounts::list_accounts(s)?),
@@ -137,6 +138,11 @@ fn dispatch(cmd: &str, args: &Value, state: &AppState) -> Result<Value, String> 
         // ---- backup ----
         "backup_database" => out(backup::backup_database(arg(args, &["dest"])?, s)?),
         "restore_database" => out(backup::restore_database(arg(args, &["src"])?, s)?),
+        "export_text_file" => out(backup::export_text_file(
+            arg(args, &["dest"])?,
+            arg(args, &["content"])?,
+            s,
+        )?),
 
         // ---- members ----
         "list_members" => out(members::list_members(arg_opt(args, &["search"])?, s)?),
@@ -161,6 +167,10 @@ fn dispatch(cmd: &str, args: &Value, state: &AppState) -> Result<Value, String> 
         "list_staff" => out(users::list_staff(s)?),
         "create_receptionist" => out(users::create_receptionist(arg(args, &["input"])?, s)?),
         "remove_receptionist" => out(users::remove_receptionist(arg(args, &["id"])?, s)?),
+        "reset_receptionist_password" => {
+            out(users::reset_receptionist_password(arg(args, &["input"])?, s)?)
+        }
+        "dashboard_summary" => out(members::dashboard_summary(arg_opt(args, &["days"])?, s)?),
 
         // ---- billing ----
         "get_member_billing" => out(billing::get_member_billing(

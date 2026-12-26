@@ -4,11 +4,11 @@ import { FormEvent, useEffect, useState } from "react";
 import { api, IncomeRow, Member, Service, ServiceIncome } from "@/lib/api";
 import { useConfirm } from "@/lib/confirm";
 import { useI18n } from "@/lib/i18n";
-import { formatToman } from "@/lib/money";
+import { formatToman, parseMoneyInput } from "@/lib/money";
 import { fullName } from "@/lib/names";
 import { toIso } from "@/lib/period";
 import { num } from "@/lib/time";
-import { useAction, useErrorText } from "./common";
+import { MoneyInput, useAction, useErrorText, useSaveShortcut } from "./common";
 import { Select } from "./Select";
 
 /** Accounting: income that is not a subscription (private classes, tips, other services). */
@@ -65,18 +65,19 @@ export function OtherIncome({
   }, [from, to, version]);
 
   const service = services.find((s) => s.active && String(s.id) === serviceId);
-  const total = service ? service.price_toman * quantity : Math.round(Number(amount) || 0);
+  const total = service ? service.price_toman * quantity : parseMoneyInput(amount);
 
-  async function submit(e: FormEvent) {
-    e.preventDefault();
+  async function submit(e?: FormEvent) {
+    e?.preventDefault();
+    if (busy || total <= 0) return;
     setBusy(true);
     const input = {
       income_on: date,
       service_id: service ? service.id : null,
-      title,
+      title: title.trim() || (service ? service.name : title),
       member_id: memberId === "" ? null : Number(memberId),
       quantity: service ? quantity : 1,
-      amount: Math.round(Number(amount) || 0),
+      amount: total,
     };
     const ok = await run(() => api.addIncome(input), "toast_income_added");
     setBusy(false);
@@ -94,6 +95,8 @@ export function OtherIncome({
     const ok = await run(() => api.deleteIncome(r.id), "toast_income_deleted");
     if (ok) onChanged();
   }
+
+  useSaveShortcut(() => void submit(), busy || total <= 0);
 
   // Totals per service title for the breakdown.
   const byService: ServiceIncome[] = Object.values(
@@ -172,15 +175,11 @@ export function OtherIncome({
           {!service && (
             <div className="field">
               <label htmlFor="inc-amount">{t("income_amount")}</label>
-              <input
+              <MoneyInput
                 id="inc-amount"
-                type="number"
-                min={1}
-                dir="ltr"
                 className="input"
                 value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-                required
+                onChange={setAmount}
               />
             </div>
           )}

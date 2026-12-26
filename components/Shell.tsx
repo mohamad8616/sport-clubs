@@ -6,12 +6,15 @@ import { useI18n } from "@/lib/i18n";
 import { FullscreenToggle } from "./FullscreenToggle";
 
 export type View =
+  | "home"
   | "members"
   | "checkin"
   | "now"
   | "classes"
   | "accounting"
   | "staff"
+  | "profile"
+  | "backup"
   | "help"
   | "about"
   | "settings";
@@ -37,15 +40,20 @@ export function Shell({
   const { t } = useI18n();
   const isManager = user.role === "owner" || user.role === "manager";
 
-  const items: { key: View; label: string }[] = [{ key: "members", label: t("nav_members") }];
-  items.push({ key: "checkin", label: t("nav_checkin") });
+  const items: { key: View; label: string }[] = [
+    { key: "home", label: t("nav_home") },
+    { key: "members", label: t("nav_members") },
+    { key: "checkin", label: t("nav_checkin") },
+  ];
   if (martialArts) items.push({ key: "now", label: t("nav_now") });
   if (martialArts) items.push({ key: "classes", label: t("nav_classes") });
   if (isManager) items.push({ key: "accounting", label: t("nav_accounting") });
   if (isManager) items.push({ key: "staff", label: t("nav_staff") });
+  items.push({ key: "profile", label: t("nav_profile") });
+  if (isManager) items.push({ key: "backup", label: t("nav_backup") });
+  items.push({ key: "settings", label: t("nav_settings") });
   items.push({ key: "help", label: t("nav_help") });
   items.push({ key: "about", label: t("nav_about") });
-  items.push({ key: "settings", label: t("nav_settings") });
 
   return (
     <div className="app">

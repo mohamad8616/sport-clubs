@@ -110,6 +110,23 @@ If the Electron 22 download is slow, set `ELECTRON_MIRROR=https://npmmirror.com/
 - Electron 22 is end-of-life and no longer receives security fixes. This build is meant for old
   offline machines; use the Tauri build on Windows 10/11 wherever possible.
 - `GYM_DATA_DIR=<folder>` overrides the data folder (handy for tests);
-  `GYM_SMOKE=1` runs the bridge smoke test and exits;
+  `GYM_SMOKE=1` runs the bridge smoke test (window controls, phone numbers, dashboard summary,
+  password change, CSV export, backup/restore round-trip) and exits;
   `GYM_FULLSCREEN=1` starts in full screen.
 - The sidecar binary is 32/64-bit specific, matching the installer architecture.
+
+## Tests
+
+- `python scripts/e2e-sidecar.py [path-to-sidecar.exe]` exercises all 53 backend commands directly
+  over the JSON-lines sidecar protocol against a temporary `GYM_DATA_DIR` (including Persian-digit
+  phones, search normalization, expiring-dashboard window boundaries, password change/reset,
+  receptionist permission boundaries, CSV BOM export, and backup/restore), then checks a clean exit.
+- `GYM_SMOKE=1 GYM_DATA_DIR=<empty-folder> ./node_modules/.bin/electron .` runs the Electron
+  IPC bridge smoke test.
+
+## Shared features
+
+The renderer is the exact Next.js export from the root project, so it includes the Dashboard home
+view, member phone numbers and CSV export, printable payment receipts, Enter-to-check-in, the
+dedicated **Backup & restore** sidebar page, Profile page, password change/reset, Persian-digit
+money inputs and Ctrl+S shortcuts.

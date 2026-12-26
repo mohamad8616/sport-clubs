@@ -1,6 +1,8 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { useI18n } from "@/lib/i18n";
+import { formatMoneyInput } from "@/lib/money";
 import { toPersianDigits } from "@/lib/jalali";
 import { useToast } from "./Toast";
 
@@ -53,4 +55,55 @@ export function useAction() {
       return false;
     }
   };
+}
+
+/** Text input for toman amounts that accepts Persian digits and shows thousands grouping. */
+export function MoneyInput({
+  id,
+  value,
+  onChange,
+  className = "input",
+  placeholder,
+  ariaLabel,
+  disabled,
+}: {
+  id?: string;
+  value: string;
+  onChange: (formatted: string) => void;
+  className?: string;
+  placeholder?: string;
+  ariaLabel?: string;
+  disabled?: boolean;
+}) {
+  return (
+    <input
+      id={id}
+      type="text"
+      inputMode="numeric"
+      dir="ltr"
+      className={className}
+      placeholder={placeholder}
+      aria-label={ariaLabel}
+      disabled={disabled}
+      value={value}
+      onChange={(e) => onChange(formatMoneyInput(e.target.value))}
+    />
+  );
+}
+
+/** Saves the enclosing form on Ctrl+S / Cmd+S without triggering the browser's Save Page dialog. */
+export function useSaveShortcut(onSave: () => void, disabled = false) {
+  const cb = useRef(onSave);
+  cb.current = onSave;
+  useEffect(() => {
+    if (disabled) return;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        cb.current();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [disabled]);
 }

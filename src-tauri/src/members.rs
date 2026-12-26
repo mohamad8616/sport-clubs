@@ -10,6 +10,7 @@ pub struct Member {
     pub id: i64,
     pub first_name: String,
     pub last_name: String,
+    pub phone: String,
     pub active: bool,
     pub checked_in_today: bool,
     pub is_guest: bool,
@@ -22,6 +23,31 @@ pub struct MemberInput {
     pub last_name: String,
     #[serde(default)]
     pub is_guest: bool,
+    #[serde(default)]
+    pub phone: String,
+}
+
+#[derive(Serialize)]
+pub struct ExpiringMember {
+    pub member_id: i64,
+    pub first_name: String,
+    pub last_name: String,
+    pub phone: String,
+    pub end_date: String,
+    pub days_left: i64,
+}
+
+#[derive(Serialize)]
+pub struct DashboardSummary {
+    pub total_members: i64,
+    pub active_members: i64,
+    pub checked_in_today: i64,
+    pub expiring: Vec<ExpiringMember>,
+    pub today_sales_count: i64,
+    pub today_income: i64,
+    pub today_other_income: i64,
+    pub today_expenses: i64,
+    pub today_net: i64,
 }
 
 #[derive(Serialize)]
@@ -34,6 +60,54 @@ pub struct CheckIn {
 
 fn err<E: ToString>(e: E) -> String {
     e.to_string()
+}
+
+/// Converts Persian (۰-۹) and Arabic (٠-٩) digits to ASCII digits.
+pub fn ascii_digits(s: &str) -> String {
+    s.chars()
+        .map(|c| match c {
+            '۰'..='۹' => (b'0' + (c as u32 - '۰' as u32) as u8) as char,
+            '٠'..='٩' => (b'0' + (c as u32 - '٠' as u32) as u8) as char,
+            other => other,
+        })
+        .collect()
+}
+
+/// Normalizes Arabic/Persian letter variants and whitespace for search comparison.
+fn normalize_search(s: &str) -> String {
+    ascii_digits(s)
+        .chars()
+        .map(|c| match c {
+            'ي' | 'ى' => 'ی',
+            'ك' => 'ک',
+            other => other,
+        })
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Stores phone numbers as ASCII digits with an optional leading "+".
+fn clean_phone(raw: &str) -> Result<String, String> {
+    let ascii = ascii_digits(raw);
+    let trimmed = ascii.trim();
+    if trimmed.is_empty() {
+        return Ok(String::new());
+    }
+    let plus = trimmed.starts_with('+');
+    let digits: String = trimmed.chars().filter(|c| c.is_ascii_digit()).collect();
+    // Reject letters or symbols (anything besides digits, spaces, +, -, parentheses).
+    if !trimmed
+        .chars()
+        .all(|c| c.is_ascii_digit() || matches!(c, '+' | ' ' | '-' | '(' | ')'))
+    {
+        return Err("err_phone".into());
+    }
+    if !(5..=15).contains(&digits.len()) {
+        return Err("err_phone".into());
+    }
+    Ok(if plus { format!("+{digits}") } else { digits })
 }
 
 /// The first name is required. The last name is optional and stored as "" when empty.
@@ -50,30 +124,37 @@ fn clean_name(input: &MemberInput) -> Result<(String, String), String> {
 pub fn list_members(search: Option<String>, state: State<AppState>) -> Result<Vec<Member>, String> {
     require_user(&state)?;
     let conn = state.db.lock().map_err(err)?;
-    let pattern = format!("%{}%", search.unwrap_or_default().trim());
+    let raw = search.unwrap_or_default();
+    let norm = normalize_search(&raw);
+    let pattern = format!("%{norm}%");
+    let digits_q: String = ascii_digits(&raw).chars().filter(|c| c.is_ascii_digit()).collect();
+    let phone_pattern = format!("%{digits_q}%");
 
     let mut stmt = conn
         .prepare(
-            "SELECT m.id, m.first_name, m.last_name, m.active, m.is_guest,
+            "SELECT m.id, m.first_name, m.last_name, m.phone, m.active, m.is_guest,
                     EXISTS (SELECT 1 FROM attendance a
                             WHERE a.member_id = m.id
                               AND date(a.checked_in_at) = date('now', 'localtime'))
              FROM members m
-             WHERE m.first_name LIKE ?1 OR m.last_name LIKE ?1
-                   OR (m.first_name || ' ' || m.last_name) LIKE ?1
+             WHERE REPLACE(REPLACE(m.first_name, 'ي', 'ی'), 'ك', 'ک') LIKE ?1
+                OR REPLACE(REPLACE(m.last_name, 'ي', 'ی'), 'ك', 'ک') LIKE ?1
+                OR REPLACE(REPLACE(m.first_name || ' ' || m.last_name, 'ي', 'ی'), 'ك', 'ک') LIKE ?1
+                OR (?2 != '' AND m.phone LIKE ?3)
              ORDER BY m.last_name, m.first_name",
         )
         .map_err(err)?;
 
     let rows = stmt
-        .query_map(params![pattern], |r| {
+        .query_map(params![pattern, digits_q, phone_pattern], |r| {
             Ok(Member {
                 id: r.get(0)?,
                 first_name: r.get(1)?,
                 last_name: r.get(2)?,
-                active: r.get::<_, i64>(3)? == 1,
-                is_guest: r.get::<_, i64>(4)? == 1,
-                checked_in_today: r.get::<_, i64>(5)? == 1,
+                phone: r.get(3)?,
+                active: r.get::<_, i64>(4)? == 1,
+                is_guest: r.get::<_, i64>(5)? == 1,
+                checked_in_today: r.get::<_, i64>(6)? == 1,
             })
         })
         .map_err(err)?;
@@ -86,10 +167,11 @@ pub fn list_members(search: Option<String>, state: State<AppState>) -> Result<Ve
 pub fn create_member(input: MemberInput, state: State<AppState>) -> Result<i64, String> {
     require_user(&state)?;
     let (first, last) = clean_name(&input)?;
+    let phone = clean_phone(&input.phone)?;
     let conn = state.db.lock().map_err(err)?;
     conn.execute(
-        "INSERT INTO members (first_name, last_name, is_guest) VALUES (?1, ?2, ?3)",
-        params![first, last, input.is_guest as i64],
+        "INSERT INTO members (first_name, last_name, is_guest, phone) VALUES (?1, ?2, ?3, ?4)",
+        params![first, last, input.is_guest as i64, phone],
     )
     .map_err(err)?;
     Ok(conn.last_insert_rowid())
@@ -99,11 +181,12 @@ pub fn create_member(input: MemberInput, state: State<AppState>) -> Result<i64, 
 pub fn update_member(id: i64, input: MemberInput, state: State<AppState>) -> Result<(), String> {
     require_user(&state)?;
     let (first, last) = clean_name(&input)?;
+    let phone = clean_phone(&input.phone)?;
     let conn = state.db.lock().map_err(err)?;
     let changed = conn
         .execute(
-            "UPDATE members SET first_name = ?1, last_name = ?2, is_guest = ?3 WHERE id = ?4",
-            params![first, last, input.is_guest as i64, id],
+            "UPDATE members SET first_name = ?1, last_name = ?2, is_guest = ?3, phone = ?4 WHERE id = ?5",
+            params![first, last, input.is_guest as i64, phone, id],
         )
         .map_err(err)?;
     if changed == 0 {
@@ -196,6 +279,89 @@ pub fn list_today_check_ins(state: State<AppState>) -> Result<Vec<CheckIn>, Stri
     list.map_err(err)
 }
 
+/// Summary for the Dashboard: counts, expiring memberships (for follow-up calls), and today's totals.
+#[tauri::command]
+pub fn dashboard_summary(days: Option<i64>, state: State<AppState>) -> Result<DashboardSummary, String> {
+    let user = require_user(&state)?;
+    let days = days.unwrap_or(7).clamp(1, 90);
+    let modifier = format!("+{days} days");
+    let conn = state.db.lock().map_err(err)?;
+
+    let total_members: i64 = conn
+        .query_row("SELECT COUNT(*) FROM members", [], |r| r.get(0))
+        .map_err(err)?;
+    let active_members: i64 = conn
+        .query_row("SELECT COUNT(*) FROM members WHERE active = 1", [], |r| r.get(0))
+        .map_err(err)?;
+    let checked_in_today: i64 = conn
+        .query_row(
+            "SELECT COUNT(DISTINCT member_id) FROM attendance
+             WHERE date(checked_in_at) = date('now', 'localtime')",
+            [],
+            |r| r.get(0),
+        )
+        .map_err(err)?;
+    let today: String = conn
+        .query_row("SELECT date('now', 'localtime')", [], |r| r.get(0))
+        .map_err(err)?;
+
+    let mut stmt = conn
+        .prepare(
+            "SELECT m.id, m.first_name, m.last_name, m.phone, x.end_date,
+                    CAST(julianday(x.end_date) - julianday(date('now', 'localtime')) AS INTEGER)
+             FROM members m
+             JOIN (SELECT member_id, MAX(end_date) AS end_date
+                   FROM subscriptions WHERE voided_at IS NULL GROUP BY member_id) x
+               ON x.member_id = m.id
+             WHERE m.is_guest = 0 AND m.active = 1
+               AND x.end_date > date('now', 'localtime')
+               AND x.end_date <= date('now', 'localtime', ?1)
+             ORDER BY x.end_date ASC, m.last_name, m.first_name",
+        )
+        .map_err(err)?;
+    let rows = stmt
+        .query_map(params![modifier], |r| {
+            Ok(ExpiringMember {
+                member_id: r.get(0)?,
+                first_name: r.get(1)?,
+                last_name: r.get(2)?,
+                phone: r.get(3)?,
+                end_date: r.get(4)?,
+                days_left: r.get(5)?,
+            })
+        })
+        .map_err(err)?;
+    let expiring: Vec<ExpiringMember> = rows
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(err)?;
+
+    // Financial figures are only returned to managers (the same rule as the Finance screen).
+    let (sales, income, other, expenses, net) = if user.role == "owner" || user.role == "manager" {
+        let rep = crate::finance::build_report(&conn, &today, &today)?;
+        (
+            rep.sales_count,
+            rep.income_total,
+            rep.other_income_total,
+            rep.expense_total,
+            rep.net,
+        )
+    } else {
+        (0, 0, 0, 0, 0)
+    };
+
+    Ok(DashboardSummary {
+        total_members,
+        active_members,
+        checked_in_today,
+        expiring,
+        today_sales_count: sales,
+        today_income: income,
+        today_other_income: other,
+        today_expenses: expenses,
+        today_net: net,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -205,6 +371,7 @@ mod tests {
             first_name: first.into(),
             last_name: last.into(),
             is_guest: false,
+            phone: String::new(),
         }
     }
 
@@ -228,5 +395,23 @@ mod tests {
         let parsed: MemberInput = serde_json::from_str(r#"{"first_name":"Ali"}"#).unwrap();
         assert_eq!(parsed.last_name, "");
         assert!(!parsed.is_guest);
+        assert_eq!(parsed.phone, "");
+    }
+
+    #[test]
+    fn phone_accepts_persian_digits_and_rejects_invalid_numbers() {
+        assert_eq!(clean_phone("۰۹۱۲ ۳۴۵ ۶۷۸۹").unwrap(), "09123456789");
+        assert_eq!(clean_phone("+98-912-345-6789").unwrap(), "+989123456789");
+        assert_eq!(clean_phone("  ").unwrap(), "");
+        assert!(clean_phone("123").is_err());
+        assert!(clean_phone("0912abc3456789").is_err());
+        assert!(clean_phone("091234567890123456789").is_err());
+    }
+
+    #[test]
+    fn search_normalization_matches_arabic_variants_and_cleans_spaces() {
+        assert_eq!(normalize_search("  كاريم   يوسف "), "کاریم یوسف");
+        assert_eq!(normalize_search("يحيي"), "یحیی");
+        assert_eq!(ascii_digits("۰۹۱۲"), "0912");
     }
 }

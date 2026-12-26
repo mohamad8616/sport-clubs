@@ -10,6 +10,13 @@ export function toPersianDigits(value: string | number): string {
   return String(value).replace(/[0-9]/g, (d) => FA_DIGITS[Number(d)]);
 }
 
+/** Converts Persian (۰-۹) and Arabic (٠-٩) digits in typed text to ASCII digits. */
+export function toEnglishDigits(value: string): string {
+  return value
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - "۰".charCodeAt(0)))
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - "٠".charCodeAt(0)));
+}
+
 /** Converts a Gregorian date to a Jalali (Persian) date. */
 export function gregorianToJalali(gy: number, gm: number, gd: number) {
   const gdm = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];

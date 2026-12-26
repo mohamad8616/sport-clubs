@@ -24,18 +24,21 @@ export const HELP: Record<Lang, HelpSection[]> = {
       ],
     },
     {
-      title: "3. Moving around",
+      title: "3. Moving around and Dashboard",
       items: [
-        "The sidebar on the right (in Persian) or left (in English) opens each part of the program.",
+        "The sidebar on the right (in Persian) or left (in English) opens each part of the program. The app reopens on the page you used last.",
+        "Dashboard (the first item) shows active members, today's check-ins, today's net income (managers), and a list of memberships expiring in the next 7, 14 or 30 days so you can call members before they lapse.",
         "The full-screen button in the sidebar switches between full screen and a normal window. F11 does the same.",
-        "Settings lets you change the theme, the language, the club name and the prices.",
+        "Profile edits your own display details and photo. Settings lets you change the theme, the language, the club name, your password and the prices.",
+        "In most forms, Ctrl+S (Cmd+S) saves without reaching for the mouse. Amount fields group thousands automatically and accept Persian digits.",
       ],
     },
     {
-      title: "4. Members",
+      title: "4. Members, phone numbers and receipts",
       paragraphs: [
-        "Press \"Add member\". Only the first name is required. The last name is optional. Tick \"Guest\" for a visitor who does not need a subscription.",
-        "For a regular member you can also record a subscription at the same time: choose the plan (public classes, half-VIP or VIP) and the number of months. The total price is shown before you save. In martial arts clubs the manager can also choose the member's class.",
+        "Press \"Add member\". Only the first name is required. The last name is optional. Phone number is optional; Persian digits (۰۹۱۲...) are converted automatically. Tick \"Guest\" for a visitor who does not need a subscription.",
+        "Search matches names or phone numbers, and understands both Persian/Arabic letter forms (ي/ی and ك/ک). Your search stays while you switch pages. \"Export CSV\" saves the current list as an Excel-ready UTF-8 file.",
+        "For a regular member you can also record a subscription at the same time: choose the plan (public classes, half-VIP or VIP) and the number of months. The total price is shown before you save. After saving (or selling from Details), a printable payment receipt opens; use \"Print receipt\" or reprint any past payment from Subscription history with \"Receipt\".",
         "Use \"Details\" to see the payment status, add a subscription, change the class or view the subscription history. Use \"Deactivate\" for a member who has left; the member's data is kept.",
       ],
     },
@@ -58,7 +61,7 @@ export const HELP: Record<Lang, HelpSection[]> = {
     {
       title: "7. Check-in",
       paragraphs: [
-        "Use \"Check-in\" when a member arrives. Each member can be checked in once per day. The check-in list shows today's arrivals.",
+        "Use \"Check-in\" when a member arrives. Each member can be checked in once per day. Press Enter to check in the first matching member right away without touching the mouse, then keep typing for the next person. The check-in list shows today's arrivals.",
       ],
     },
     {
@@ -80,20 +83,21 @@ export const HELP: Record<Lang, HelpSection[]> = {
     {
       title: "10. Accounting (manager)",
       paragraphs: [
-        "Choose a month and year in the Jalali calendar. The report shows income from subscriptions and other services, expenses by category, and the net profit. Add expenses such as rent, salaries, equipment and utilities.",
+        "Choose a month and year in the Jalali calendar. The report shows income from subscriptions and other services, expenses by category, and the net profit. Add expenses such as rent, salaries, equipment and utilities. \"Export CSV\" saves the report for Excel.",
       ],
     },
     {
-      title: "11. Staff accounts (manager)",
+      title: "11. Staff accounts and passwords (manager)",
       paragraphs: [
-        "The owner and managers can create receptionist accounts. A receptionist can register members, record check-ins and sell subscriptions, but cannot see accounting or change prices.",
+        "The owner and managers can create receptionist accounts and reset a receptionist's password with \"Reset password\". A receptionist can register members, record check-ins and sell subscriptions, but cannot see accounting or change prices.",
+        "Everyone can change their own password in Settings → \"Change my password\" by entering their current password and a new password of at least 8 characters.",
       ],
     },
     {
       title: "12. Backup and restore (manager)",
       paragraphs: [
-        "In Settings, \"Create backup\" saves all the data of the open club into one file. Keep the file on a USB drive or another disk, not only on this computer.",
-        "\"Restore from backup\" replaces the current data of the open club with the backup. Before it does, the current data is copied automatically into the app folder. After a restore, sign in again.",
+        "Open \"Backup & restore\" in the sidebar. In the \"Get a backup of data\" card, press \"Create backup\" and choose where to save the `.db` file. Keep the file on a USB drive or another disk, not only on this computer.",
+        "In the \"Restore from a backup file\" card, press \"Restore from backup\" and choose a `.db` backup file. It replaces the current data of the open club. Before it does, the current data is copied automatically into the app folder. After a restore, sign in again.",
       ],
     },
     {
@@ -101,7 +105,7 @@ export const HELP: Record<Lang, HelpSection[]> = {
       items: [
         "The app does not open: restart the computer and try again. If it still fails, send the message shown to the developer (see About).",
         "A name or price looks wrong: check the member's details, or Settings → Services and prices.",
-        "Forgotten password: there is no reset. A manager can create a new receptionist or owner account only from inside the club. Keep a backup so the club can be restored.",
+        "Forgotten receptionist password: a manager can set a new one in the Staff page. Forgotten owner password: there is no automatic owner reset, so keep your password safe and keep regular backups.",
       ],
     },
   ],
@@ -121,18 +125,21 @@ export const HELP: Record<Lang, HelpSection[]> = {
       ],
     },
     {
-      title: "۳. جابه‌جایی در برنامه",
+      title: "۳. جابه‌جایی و داشبورد",
       items: [
-        "منوی کناری (در سمت راست) هر بخش برنامه را باز می‌کند.",
+        "منوی کناری (در سمت راست) هر بخش برنامه را باز می‌کند. برنامه در آخرین صفحه‌ای که باز داشته‌اید دوباره باز می‌شود.",
+        "«داشبورد» (گزینه اول) اعضای فعال، حضور امروز، سود خالص امروز (برای مدیر) و فهرست اشتراک‌هایی را نشان می‌دهد که طی ۷، ۱۴ یا ۳۰ روز آینده تمام می‌شوند تا پیش از انقضا با اعضا تماس بگیرید.",
         "دکمه تمام صفحه در منوی کناری بین تمام صفحه و حالت پنجره جابه‌جا می‌کند. کلید F11 همین کار را می‌کند.",
-        "در «تنظیمات» می‌توانید پوسته رنگی، زبان، نام باشگاه و قیمت‌ها را تغییر دهید.",
+        "«پروفایل» مشخصات و عکس خودتان را تغییر می‌دهد. در «تنظیمات» می‌توانید پوسته رنگی، زبان، نام باشگاه، رمز عبور خود و قیمت‌ها را تغییر دهید.",
+        "در بیشتر فرم‌ها با Ctrl+S فرم ذخیره می‌شود. فیلدهای مبلغ سه‌رقمی جدا می‌کنند و ارقام فارسی را هم می‌پذیرند.",
       ],
     },
     {
-      title: "۴. اعضا",
+      title: "۴. اعضا، شماره تلفن و رسید",
       paragraphs: [
-        "روی «افزودن عضو» بزنید. فقط نام الزامی است و نام خانوادگی اختیاری است. برای مهمانی که اشتراک ماهانه ندارد، گزینه «مهمان» را فعال کنید.",
-        "برای عضو عادی می‌توانید همان لحظه اشتراک هم ثبت کنید: طرح (کلاس‌های عمومی، نیمه VIP یا VIP) و تعداد ماه را انتخاب کنید. مبلغ کل پیش از ذخیره نمایش داده می‌شود. در باشگاه‌های رزمی، مدیر می‌تواند کلاس عضو را هم انتخاب کند.",
+        "روی «افزودن عضو» بزنید. فقط نام الزامی است و نام خانوادگی اختیاری است. شماره تلفن هم اختیاری است و ارقام فارسی (۰۹۱۲...) خودکار تبدیل می‌شوند. برای مهمانی که اشتراک ماهانه ندارد، گزینه «مهمان» را فعال کنید.",
+        "جستجو بر اساس نام یا شماره تلفن کار می‌کند و شکل‌های عربی و فارسی حروف (ي/ی و ك/ک) را با هم می‌شناسد. متن جستجو هنگام جابه‌جایی بین صفحه‌ها حفظ می‌شود. با «خروجی CSV» فهرست فعلی را در قالب فایل مناسب اکسل ذخیره کنید.",
+        "برای عضو عادی می‌توانید همان لحظه اشتراک هم ثبت کنید: طرح (کلاس‌های عمومی، نیمه VIP یا VIP) و تعداد ماه را انتخاب کنید. مبلغ کل پیش از ذخیره نمایش داده می‌شود. پس از ذخیره (یا فروش اشتراک در «جزئیات»)، رسید پرداخت باز می‌شود؛ با «چاپ رسید» آن را چاپ کنید. رسید پرداخت‌های قبلی هم با دکمه «رسید» در سابقه اشتراک‌ها قابل چاپ است.",
         "با «جزئیات» وضعیت پرداخت را ببینید، اشتراک جدید ثبت کنید، کلاس را تغییر دهید یا سابقه اشتراک‌ها را ببینید. برای عضوی که رفته است «غیرفعال‌سازی» را بزنید؛ اطلاعات او حفظ می‌شود.",
       ],
     },
@@ -155,7 +162,7 @@ export const HELP: Record<Lang, HelpSection[]> = {
     {
       title: "۷. ثبت حضور",
       paragraphs: [
-        "وقتی عضو می‌آید از «ثبت حضور» استفاده کنید. هر عضو در هر روز یک بار ثبت حضور می‌شود. فهرست ثبت حضور، حضورهای امروز را نشان می‌دهد.",
+        "وقتی عضو می‌آید از «ثبت حضور» استفاده کنید. هر عضو در هر روز یک بار ثبت حضور می‌شود. با زدن Enter اولین عضوِ پیدا‌شده بلافاصله ثبت حضور می‌شود تا بدون ماوس بتوانید حضورهای پیاپی را سریع ثبت کنید. فهرست ثبت حضور، حضورهای امروز را نشان می‌دهد.",
       ],
     },
     {
@@ -177,20 +184,21 @@ export const HELP: Record<Lang, HelpSection[]> = {
     {
       title: "۱۰. حسابداری (مدیر)",
       paragraphs: [
-        "ماه و سال شمسی را انتخاب کنید. گزارش، درآمد اشتراک‌ها و سایر خدمات، هزینه‌ها به تفکیک دسته و سود خالص را نشان می‌دهد. هزینه‌هایی مثل اجاره، حقوق، تجهیزات و قبوض را ثبت کنید.",
+        "ماه و سال شمسی را انتخاب کنید. گزارش، درآمد اشتراک‌ها و سایر خدمات، هزینه‌ها به تفکیک دسته و سود خالص را نشان می‌دهد. هزینه‌هایی مثل اجاره، حقوق، تجهیزات و قبوض را ثبت کنید. با «خروجی CSV» گزارش را برای اکسل ذخیره کنید.",
       ],
     },
     {
-      title: "۱۱. حساب‌های کارکنان (مدیر)",
+      title: "۱۱. حساب‌های کارکنان و رمز عبور (مدیر)",
       paragraphs: [
-        "مالک و مدیران می‌توانند حساب پذیرش بسازند. پذیرش می‌تواند عضو ثبت کند، حضور ثبت کند و اشتراک بفروشد، اما حسابداری را نمی‌بیند و قیمت‌ها را تغییر نمی‌دهد.",
+        "مالک و مدیران می‌توانند حساب پذیرش بسازند و با «بازنشانی رمز عبور» رمز پذیرش را عوض کنند. پذیرش می‌تواند عضو ثبت کند، حضور ثبت کند و اشتراک بفروشد، اما حسابداری را نمی‌بیند و قیمت‌ها را تغییر نمی‌دهد.",
+        "همه کاربران می‌توانند در «تنظیمات» ← «تغییر رمز عبور من» با وارد کردن رمز فعلی، رمز جدید خود (حداقل ۸ نویسه) را تغییر دهند.",
       ],
     },
     {
       title: "۱۲. پشتیبان‌گیری و بازیابی (مدیر)",
       paragraphs: [
-        "در تنظیمات، «ساخت نسخه پشتیبان» همه اطلاعات باشگاه باز را در یک فایل ذخیره می‌کند. فایل را روی فلش یا دیسک دیگری نگه دارید، نه فقط روی همین کامپیوتر.",
-        "«بازیابی از نسخه پشتیبان» اطلاعات فعلی باشگاه باز را با نسخه پشتیبان جایگزین می‌کند. پیش از آن، اطلاعات فعلی به‌طور خودکار در پوشه برنامه کپی می‌شود. پس از بازیابی دوباره وارد شوید.",
+        "«پشتیبان‌گیری و بازیابی» را در منوی کناری باز کنید. در بخش «گرفتن نسخه پشتیبان از اطلاعات» روی «ساخت نسخه پشتیبان» بزنید و محل ذخیره فایل `.db` را انتخاب کنید. فایل را روی فلش یا دیسک دیگری نگه دارید، نه فقط روی همین کامپیوتر.",
+        "در بخش «بازیابی اطلاعات از فایل پشتیبان» روی «بازیابی از نسخه پشتیبان» بزنید و فایل `.db` پشتیبان را انتخاب کنید تا جایگزین اطلاعات فعلی باشگاه باز شود. پیش از آن، اطلاعات فعلی به‌طور خودکار در پوشه برنامه کپی می‌شود. پس از بازیابی دوباره وارد شوید.",
       ],
     },
     {
@@ -198,7 +206,7 @@ export const HELP: Record<Lang, HelpSection[]> = {
       items: [
         "برنامه باز نمی‌شود: کامپیوتر را دوباره راه‌اندازی کنید. اگر باز هم خطا داد، پیام نمایش‌داده‌شده را برای سازنده بفرستید (در بخش «درباره سازنده»).",
         "نام یا قیمتی اشتباه است: جزئیات عضو، یا تنظیمات → خدمات و قیمت‌ها را بررسی کنید.",
-        "رمز عبور را فراموش کرده‌اید: بازیابی رمز وجود ندارد. نسخه پشتیبان نگه دارید تا باشگاه بازیابی شود.",
+        "فراموشی رمز پذیرش: مدیر می‌تواند در صفحه کارکنان رمز جدید بسازد. فراموشی رمز مالک: بازیابی خودکار رمز مالک وجود ندارد؛ رمز را امن نگه دارید و به‌طور منظم نسخه پشتیبان بگیرید.",
       ],
     },
   ],

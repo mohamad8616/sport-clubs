@@ -1,6 +1,6 @@
 "use client";
 
-import { KeyboardEvent, useEffect, useRef, useState } from "react";
+import { KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 
 export interface SelectOption {
   value: string;
@@ -33,8 +33,13 @@ export function Select({
   const [active, setActive] = useState(0);
   const wrapRef = useRef<HTMLDivElement>(null);
   const anchorRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLUListElement>(null);
+  const listId = useId();
+  const typeBuf = useRef("");
+  const typeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const selectedIndex = Math.max(0, options.findIndex((o) => o.value === value));
   const selected = options[selectedIndex];
+  const optionId = (i: number) => `${listId}-opt-${i}`;
 
   useEffect(() => {
     if (!open) return;
@@ -44,6 +49,16 @@ export function Select({
     document.addEventListener("mousedown", onDown);
     return () => document.removeEventListener("mousedown", onDown);
   }, [open]);
+
+  useEffect(() => {
+    if (open) {
+      menuRef.current?.children[active]?.scrollIntoView({ block: "nearest" });
+    }
+  }, [active, open]);
+
+  useEffect(() => () => {
+    if (typeTimer.current) clearTimeout(typeTimer.current);
+  }, []);
 
   function openMenu() {
     if (disabled) return;
@@ -76,11 +91,37 @@ export function Select({
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
       setActive((a) => Math.max(0, a - 1));
+    } else if (e.key === "Home") {
+      e.preventDefault();
+      setActive(0);
+    } else if (e.key === "End") {
+      e.preventDefault();
+      setActive(Math.max(0, options.length - 1));
     } else if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       choose(active);
     } else if (e.key === "Escape" || e.key === "Tab") {
       setOpen(false);
+    } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      // Type-to-search: single characters build a short prefix; repeating one letter cycles matches.
+      e.preventDefault();
+      if (typeTimer.current) clearTimeout(typeTimer.current);
+      const ch = e.key.toLowerCase();
+      typeBuf.current = typeBuf.current.length === 1 && typeBuf.current[0] === ch ? ch : (typeBuf.current + ch).slice(0, 20);
+      const prefix = typeBuf.current;
+      typeTimer.current = setTimeout(() => {
+        typeBuf.current = "";
+      }, 600);
+
+      const n = options.length;
+      const from = prefix.length === 1 ? active + 1 : 0;
+      for (let step = 0; step < n; step++) {
+        const idx = (from + step) % n;
+        if (options[idx].label.toLowerCase().startsWith(prefix)) {
+          setActive(idx);
+          break;
+        }
+      }
     }
   }
 
@@ -94,9 +135,12 @@ export function Select({
         <button
           type="button"
           id={id}
+          role="combobox"
           className="select-trigger"
           aria-haspopup="listbox"
           aria-expanded={open}
+          aria-controls={listId}
+          aria-activedescendant={open ? optionId(active) : undefined}
           aria-label={ariaLabel}
           disabled={disabled}
           onClick={() => (open ? setOpen(false) : openMenu())}
@@ -107,12 +151,13 @@ export function Select({
           </svg>
         </button>
         {open && (
-          <ul className="select-menu" role="listbox" aria-label={ariaLabel}>
+          <ul id={listId} ref={menuRef} className="select-menu" role="listbox" aria-label={ariaLabel}>
             {options.map((o, i) => {
               const isSelected = o.value === value;
               return (
                 <li
                   key={o.value}
+                  id={optionId(i)}
                   role="option"
                   aria-selected={isSelected}
                   className={`select-option ${i === active ? "active" : ""} ${isSelected ? "selected" : ""}`}

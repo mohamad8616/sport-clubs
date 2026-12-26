@@ -35,9 +35,31 @@ export interface Member {
   id: number;
   first_name: string;
   last_name: string;
+  phone: string;
   active: boolean;
   checked_in_today: boolean;
   is_guest: boolean;
+}
+
+export interface ExpiringMember {
+  member_id: number;
+  first_name: string;
+  last_name: string;
+  phone: string;
+  end_date: string;
+  days_left: number;
+}
+
+export interface DashboardSummary {
+  total_members: number;
+  active_members: number;
+  checked_in_today: number;
+  expiring: ExpiringMember[];
+  today_sales_count: number;
+  today_income: number;
+  today_other_income: number;
+  today_expenses: number;
+  today_net: number;
 }
 
 export interface CheckIn {
@@ -195,6 +217,10 @@ export const api = {
     invoke<User>("login", { username, password }),
   logout: () => invoke<void>("logout"),
   getCurrentUser: () => invoke<User | null>("get_current_user"),
+  changeMyPassword: (currentPassword: string, newPassword: string) =>
+    invoke<void>("change_my_password", {
+      input: { current_password: currentPassword, new_password: newPassword },
+    }),
 
   listAccounts: () => invoke<AccountInfo[]>("list_accounts"),
   createAccount: () => invoke<string>("create_account"),
@@ -209,19 +235,23 @@ export const api = {
 
   backupDatabase: (dest: string) => invoke<void>("backup_database", { dest }),
   restoreDatabase: (src: string) => invoke<string>("restore_database", { src }),
+  exportTextFile: (dest: string, content: string) =>
+    invoke<void>("export_text_file", { dest, content }),
 
   updateClubName: (name: string) => invoke<void>("update_club_name", { name }),
 
   listMembers: (search: string) => invoke<Member[]>("list_members", { search }),
-  createMember: (firstName: string, lastName: string, isGuest: boolean) =>
+  createMember: (firstName: string, lastName: string, isGuest: boolean, phone = "") =>
     invoke<number>("create_member", {
-      input: { first_name: firstName, last_name: lastName, is_guest: isGuest },
+      input: { first_name: firstName, last_name: lastName, is_guest: isGuest, phone },
     }),
-  updateMember: (id: number, firstName: string, lastName: string, isGuest: boolean) =>
+  updateMember: (id: number, firstName: string, lastName: string, isGuest: boolean, phone = "") =>
     invoke<void>("update_member", {
       id,
-      input: { first_name: firstName, last_name: lastName, is_guest: isGuest },
+      input: { first_name: firstName, last_name: lastName, is_guest: isGuest, phone },
     }),
+  dashboardSummary: (days = 7) =>
+    invoke<DashboardSummary>("dashboard_summary", { days }),
   setMemberActive: (id: number, active: boolean) =>
     invoke<void>("set_member_active", { id, active }),
   checkIn: (memberId: number) => invoke<void>("check_in", { memberId }),
@@ -231,6 +261,8 @@ export const api = {
   createReceptionist: (username: string, password: string) =>
     invoke<void>("create_receptionist", { input: { username, password } }),
   removeReceptionist: (id: number) => invoke<void>("remove_receptionist", { id }),
+  resetReceptionistPassword: (id: number, password: string) =>
+    invoke<void>("reset_receptionist_password", { input: { id, password } }),
 
   getMemberBilling: (memberId: number) =>
     invoke<Billing>("get_member_billing", { memberId }),

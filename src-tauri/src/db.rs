@@ -48,6 +48,7 @@ pub fn init(conn: &Connection) -> Result<()> {
             id         INTEGER PRIMARY KEY AUTOINCREMENT,
             first_name TEXT NOT NULL,
             last_name  TEXT NOT NULL,
+            phone      TEXT NOT NULL DEFAULT '',
             active     INTEGER NOT NULL DEFAULT 1,
             created_at TEXT NOT NULL DEFAULT (datetime('now'))
          );
@@ -134,6 +135,7 @@ pub fn init(conn: &Connection) -> Result<()> {
 
     // Upgrades for databases created by earlier versions.
     ensure_column(conn, "members", "is_guest", "INTEGER NOT NULL DEFAULT 0")?;
+    ensure_column(conn, "members", "phone", "TEXT NOT NULL DEFAULT ''")?;
     ensure_column(conn, "subscriptions", "plan_key", "TEXT NOT NULL DEFAULT 'public'")?;
     ensure_column(conn, "subscriptions", "amount", "INTEGER NOT NULL DEFAULT 0")?;
     ensure_column(conn, "subscriptions", "created_at", "TEXT NOT NULL DEFAULT ''")?;
@@ -207,6 +209,7 @@ mod tests {
         init(&conn).unwrap();
 
         assert!(columns(&conn, "members").contains(&"is_guest".to_string()));
+        assert!(columns(&conn, "members").contains(&"phone".to_string()));
         let (first, guest): (String, i64) = conn
             .query_row("SELECT first_name, is_guest FROM members", [], |r| Ok((r.get(0)?, r.get(1)?)))
             .unwrap();

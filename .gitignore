@@ -42,6 +42,13 @@ coverage/
 /src-tauri/target/
 src-tauri/gen/schemas/
 
+# Windows 7 build (Electron shell) lives only on the `seven` branch.
+# Ignore its folder on main so leftover build files never show up as changes.
+/win7/
+
+# TypeScript build cache
+*.tsbuildinfo
+
 # Rust
 **/*.rs.bk
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { ReactNode } from "react";
+import { ReactNode, useEffect, useRef } from "react";
 import { User } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { FullscreenToggle } from "./FullscreenToggle";
@@ -40,6 +40,12 @@ export function Shell({
 }) {
   const { t } = useI18n();
   const isManager = user.role === "owner" || user.role === "manager";
+  const contentRef = useRef<HTMLElement>(null);
+
+  // The content column is its own scroll area, so start each page at the top.
+  useEffect(() => {
+    contentRef.current?.scrollTo({ top: 0 });
+  }, [view]);
 
   const items: { key: View; label: string }[] = [
     { key: "home", label: t("nav_home") },
@@ -86,7 +92,7 @@ export function Shell({
           </button>
         </div>
       </aside>
-      <main className="content">
+      <main className="content" ref={contentRef}>
         <div key={view} className="view-enter">
           {children}
         </div>

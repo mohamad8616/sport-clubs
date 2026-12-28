@@ -11,6 +11,8 @@ pub struct Billing {
     pub status: String,
     pub end_date: Option<String>,
     pub class_id: Option<i64>,
+    /// Money this member still owes (open debts).
+    pub debt_total: i64,
 }
 
 #[derive(Serialize)]
@@ -21,7 +23,10 @@ pub struct SubscriptionRow {
     pub start_date: String,
     pub end_date: String,
     pub amount: i64,
+    /// The payment date chosen when the subscription was recorded (used for receipts and income).
     pub sold_on: String,
+    /// The day the subscription was entered into the app (may be later than the payment date).
+    pub recorded_on: String,
     pub sold_by: Option<String>,
     pub voided: bool,
 }
@@ -60,9 +65,7 @@ pub fn payment_status(conn: &Connection, member_id: i64) -> rusqlite::Result<(St
     Ok((status.to_string(), end))
 }
 
-/// Sells a subscription of `months` Jalali months. The price is the plan's monthly price
-/// times the months, stored with the sale so later price changes don't alter past income.
-/// A new subscription starts when the current one ends, or today if none is running.
+/// Sells a subscription of `months` Jalali months, paid on `today`.
 pub fn sell_subscription(
     conn: &Connection,
     member_id: i64,
@@ -71,8 +74,31 @@ pub fn sell_subscription(
     user_id: i64,
     today: &str,
 ) -> Result<String, String> {
+    sell_subscription_on(conn, member_id, months, plan_key, user_id, today, today)
+}
+
+/// Sells a subscription of `months` Jalali months. The price is the plan's monthly price
+/// times the months, stored with the sale so later price changes don't alter past income.
+/// A new subscription starts when the current one ends, or on the payment date if none is running.
+/// `today` is the day the sale is recorded; `paid_on` is the day the money was actually received
+/// (it may be earlier when a payment is entered later). Income is counted on `paid_on`.
+pub fn sell_subscription_on(
+    conn: &Connection,
+    member_id: i64,
+    months: i64,
+    plan_key: &str,
+    user_id: i64,
+    today: &str,
+    paid_on: &str,
+) -> Result<String, String> {
     if !(1..=24).contains(&months) {
         return Err("err_months".into());
+    }
+    if jalali::parse_iso(paid_on).is_none() {
+        return Err("err_expense_date".into());
+    }
+    if paid_on > today {
+        return Err("err_date_future".into());
     }
 
     let is_guest: Option<i64> = conn
@@ -111,16 +137,16 @@ pub fn sell_subscription(
         )
         .map_err(err)?;
     let start = match latest_end {
-        Some(e) if e.as_str() > today => e,
-        _ => today.to_string(),
+        Some(e) if e.as_str() > paid_on => e,
+        _ => paid_on.to_string(),
     };
     let end = jalali::add_months_iso(&start, months as i32).ok_or_else(|| "err_generic".to_string())?;
 
     conn.execute(
         "INSERT INTO subscriptions
-            (member_id, start_date, months, end_date, plan_key, amount, created_at, created_by)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-        params![member_id, start, months, end, plan_key, amount, today, user_id],
+            (member_id, start_date, months, end_date, plan_key, amount, created_at, created_by, paid_on)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+        params![member_id, start, months, end, plan_key, amount, today, user_id, paid_on],
     )
     .map_err(err)?;
     Ok(end)
@@ -130,7 +156,9 @@ pub fn list_subscriptions(conn: &Connection, member_id: i64) -> Result<Vec<Subsc
     let mut stmt = conn
         .prepare(
             "SELECT s.id, s.plan_key, s.months, s.start_date, s.end_date, s.amount,
-                    COALESCE(NULLIF(s.created_at, ''), s.start_date), u.username, s.voided_at
+                    COALESCE(NULLIF(s.paid_on, ''), substr(NULLIF(s.created_at, ''), 1, 10), s.start_date),
+                    u.username, s.voided_at,
+                    substr(COALESCE(s.created_at, ''), 1, 10)
              FROM subscriptions s
              LEFT JOIN users u ON u.id = s.created_by
              WHERE s.member_id = ?1
@@ -149,6 +177,7 @@ pub fn list_subscriptions(conn: &Connection, member_id: i64) -> Result<Vec<Subsc
                 sold_on: r.get(6)?,
                 sold_by: r.get(7)?,
                 voided: r.get::<_, Option<String>>(8)?.is_some(),
+                recorded_on: r.get(9)?,
             })
         })
         .map_err(err)?;
@@ -204,18 +233,23 @@ pub fn get_member_billing(member_id: i64, state: State<AppState>) -> Result<Bill
         )
         .optional()
         .map_err(err)?;
+    let debt_total = crate::debts::member_debt_total(&conn, member_id).map_err(err)?;
     Ok(Billing {
         status,
         end_date,
         class_id,
+        debt_total,
     })
 }
 
+/// Sells a subscription. `paid_on` is the day the money was received; when it is not given
+/// (or empty), today is used. A payment may be backdated, e.g. when it is entered weeks later.
 #[tauri::command]
 pub fn add_subscription(
     member_id: i64,
     months: i64,
     plan_key: String,
+    paid_on: Option<String>,
     state: State<AppState>,
 ) -> Result<String, String> {
     let user = require_user(&state)?;
@@ -223,7 +257,11 @@ pub fn add_subscription(
     let today: String = conn
         .query_row("SELECT date('now', 'localtime')", [], |r| r.get(0))
         .map_err(err)?;
-    sell_subscription(&conn, member_id, months, &plan_key, user.id, &today)
+    let paid = match paid_on {
+        Some(p) if !p.trim().is_empty() => p.trim().to_string(),
+        _ => today.clone(),
+    };
+    sell_subscription_on(&conn, member_id, months, &plan_key, user.id, &today, &paid)
 }
 
 #[tauri::command]
@@ -370,5 +408,55 @@ mod tests {
     fn guests_show_as_guest() {
         let c = setup();
         assert_eq!(payment_status(&c, 2).unwrap().0, "guest");
+    }
+
+    #[test]
+    fn payment_date_can_be_backdated_and_is_used_for_income() {
+        let c = setup();
+        // Recorded on 2026-06-14, but the member actually paid on 2026-05-30.
+        let end = sell_subscription_on(&c, 1, 1, "public", 1, "2026-06-14", "2026-05-30").unwrap();
+        let (start, paid_on, created_at): (String, String, String) = c
+            .query_row("SELECT start_date, paid_on, created_at FROM subscriptions", [], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+            })
+            .unwrap();
+        assert_eq!(start, "2026-05-30");
+        assert_eq!(paid_on, "2026-05-30");
+        assert_eq!(created_at, "2026-06-14");
+        assert_eq!(end, jalali::add_months_iso("2026-05-30", 1).unwrap());
+        let row = &list_subscriptions(&c, 1).unwrap()[0];
+        assert_eq!((row.sold_on.as_str(), row.recorded_on.as_str()), ("2026-05-30", "2026-06-14"));
+    }
+
+    #[test]
+    fn payment_date_cannot_be_in_the_future_or_invalid() {
+        let c = setup();
+        assert_eq!(
+            sell_subscription_on(&c, 1, 1, "public", 1, "2026-06-14", "2026-06-15").unwrap_err(),
+            "err_date_future"
+        );
+        assert_eq!(
+            sell_subscription_on(&c, 1, 1, "public", 1, "2026-06-14", "2026-02-30").unwrap_err(),
+            "err_expense_date"
+        );
+        assert_eq!(
+            sell_subscription_on(&c, 1, 1, "public", 1, "2026-06-14", "soon").unwrap_err(),
+            "err_expense_date"
+        );
+    }
+
+    #[test]
+    fn backdated_payment_still_starts_after_an_active_subscription() {
+        let c = setup();
+        let first_end = sell_subscription_on(&c, 1, 1, "public", 1, "2026-05-01", "2026-05-01").unwrap();
+        // Paid on 2026-05-10 while the first subscription runs until `first_end`.
+        sell_subscription_on(&c, 1, 1, "public", 1, "2026-06-14", "2026-05-10").unwrap();
+        let (start, paid_on): (String, String) = c
+            .query_row("SELECT start_date, paid_on FROM subscriptions WHERE id = 2", [], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .unwrap();
+        assert_eq!(start, first_end);
+        assert_eq!(paid_on, "2026-05-10");
     }
 }

@@ -39,6 +39,10 @@ export interface Member {
   active: boolean;
   checked_in_today: boolean;
   is_guest: boolean;
+  /** The day the member was registered ("YYYY-MM-DD"). */
+  created_at: string;
+  /** Money this member still owes (open debts). */
+  debt_total: number;
 }
 
 export interface ExpiringMember {
@@ -83,6 +87,7 @@ export interface Billing {
   status: PaymentStatus;
   end_date: string | null;
   class_id: number | null;
+  debt_total: number;
 }
 
 export interface ClassInfo {
@@ -126,9 +131,68 @@ export interface SubscriptionRow {
   start_date: string;
   end_date: string;
   amount: number;
+  /** The payment date chosen for this sale (used for receipts and income). */
   sold_on: string;
+  /** The day the sale was entered (may be later than the payment date). */
+  recorded_on: string;
   sold_by: string | null;
   voided: boolean;
+}
+
+export interface DebtPaymentRow {
+  id: number;
+  debt_id: number;
+  member_id: number;
+  member_name: string;
+  paid_on: string;
+  amount: number;
+  created_by: string | null;
+  voided: boolean;
+}
+
+export interface DebtRow {
+  id: number;
+  member_id: number;
+  member_name: string;
+  title: string;
+  /** The full amount owed when the debt was recorded. */
+  amount: number;
+  /** Sum of payments that are not voided. */
+  paid: number;
+  /** What is still owed. */
+  remaining: number;
+  incurred_on: string;
+  plan_key: string | null;
+  months: number | null;
+  created_by: string | null;
+  voided: boolean;
+  settled: boolean;
+  payments: DebtPaymentRow[];
+}
+
+export interface DebtsOverview {
+  outstanding_total: number;
+  outstanding_count: number;
+  debtor_count: number;
+  debts: DebtRow[];
+  collected_total: number;
+  collected_count: number;
+  collected: DebtPaymentRow[];
+}
+
+export interface DebtInput {
+  member_id: number;
+  title: string;
+  amount: number;
+  incurred_on: string;
+  plan_key?: string | null;
+  months?: number | null;
+}
+
+export interface DebtPaymentInput {
+  debt_id: number;
+  amount: number;
+  paid_on: string;
 }
 
 export interface AccountInfo {
@@ -212,6 +276,9 @@ export interface Report {
   product_profit_total: number;
   expense_total: number;
   expense_by_category: CategoryTotal[];
+  /** Debt payments received in the range. */
+  debt_collected_total: number;
+  debt_collected_count: number;
   net: number;
 }
 
@@ -420,11 +487,23 @@ export const api = {
 
   getMemberBilling: (memberId: number) =>
     invoke<Billing>("get_member_billing", { memberId }),
-  addSubscription: (memberId: number, months: number, planKey: string) =>
-    invoke<string>("add_subscription", { memberId, months, planKey }),
+  /** `paidOn` is the date the money was received ("YYYY-MM-DD"); today when omitted. */
+  addSubscription: (memberId: number, months: number, planKey: string, paidOn?: string) =>
+    invoke<string>("add_subscription", { memberId, months, planKey, paidOn: paidOn ?? null }),
   listMemberSubscriptions: (memberId: number) =>
     invoke<SubscriptionRow[]>("list_member_subscriptions", { memberId }),
   voidSubscription: (id: number) => invoke<void>("void_subscription", { id }),
+
+  listMemberDebts: (memberId: number) =>
+    invoke<DebtRow[]>("list_member_debts", { memberId }),
+  addDebt: (input: DebtInput) => invoke<number>("add_debt", { input }),
+  /** Records a payment against a debt and returns what is still owed. */
+  recordDebtPayment: (input: DebtPaymentInput) =>
+    invoke<number>("record_debt_payment", { input }),
+  voidDebt: (id: number) => invoke<void>("void_debt", { id }),
+  voidDebtPayment: (id: number) => invoke<void>("void_debt_payment", { id }),
+  debtsOverview: (from: string, to: string) =>
+    invoke<DebtsOverview>("debts_overview", { from, to }),
 
   listClasses: () => invoke<ClassInfo[]>("list_classes"),
   createClass: (input: ClassInput) => invoke<number>("create_class", { input }),

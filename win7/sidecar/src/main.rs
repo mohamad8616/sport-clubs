@@ -41,6 +41,8 @@ mod classes;
 mod club;
 #[path = "../../../src-tauri/src/db.rs"]
 mod db;
+#[path = "../../../src-tauri/src/debts.rs"]
+mod debts;
 #[path = "../../../src-tauri/src/finance.rs"]
 mod finance;
 #[path = "../../../src-tauri/src/income.rs"]
@@ -183,6 +185,7 @@ fn dispatch(cmd: &str, args: &Value, state: &AppState) -> Result<Value, String> 
             arg(args, &["memberId", "member_id"])?,
             arg(args, &["months"])?,
             arg(args, &["planKey", "plan_key"])?,
+            arg_opt(args, &["paidOn", "paid_on"])?,
             s,
         )?),
         "list_member_subscriptions" => out(billing::list_member_subscriptions(
@@ -190,6 +193,21 @@ fn dispatch(cmd: &str, args: &Value, state: &AppState) -> Result<Value, String> 
             s,
         )?),
         "void_subscription" => out(billing::void_subscription(arg(args, &["id"])?, s)?),
+
+        // ---- debts ----
+        "list_member_debts" => out(debts::list_member_debts(
+            arg(args, &["memberId", "member_id"])?,
+            s,
+        )?),
+        "add_debt" => out(debts::add_debt(arg(args, &["input"])?, s)?),
+        "record_debt_payment" => out(debts::record_debt_payment(arg(args, &["input"])?, s)?),
+        "void_debt" => out(debts::void_debt(arg(args, &["id"])?, s)?),
+        "void_debt_payment" => out(debts::void_debt_payment(arg(args, &["id"])?, s)?),
+        "debts_overview" => out(debts::debts_overview(
+            arg(args, &["from"])?,
+            arg(args, &["to"])?,
+            s,
+        )?),
 
         // ---- classes ----
         "list_classes" => out(classes::list_classes(s)?),

@@ -59,6 +59,9 @@ pub struct Report {
     pub product_profit_total: i64,
     pub expense_total: i64,
     pub expense_by_category: Vec<CategoryTotal>,
+    /// Debt payments received in the range (money collected from members who owed the club).
+    pub debt_collected_total: i64,
+    pub debt_collected_count: i64,
     /// income_total + product_profit_total - expense_total.
     pub net: i64,
 }
@@ -195,6 +198,9 @@ pub fn delete_expense(id: i64, state: State<AppState>) -> Result<(), String> {
 
 /// Income from subscriptions sold in the range, and expenses in the range.
 /// Voided sales and old sales recorded without a price (amount 0) are left out.
+/// Subscriptions count on their payment date (`paid_on`), falling back to the record date for
+/// rows created before payment dates were stored separately. Debt payments count on their
+/// payment date as well.
 pub fn build_report(conn: &Connection, from: &str, to: &str) -> Result<Report, String> {
     let income_by_plan: Vec<PlanIncome> = {
         let mut stmt = conn
@@ -202,7 +208,8 @@ pub fn build_report(conn: &Connection, from: &str, to: &str) -> Result<Report, S
                 "SELECT plan_key, COALESCE(SUM(amount), 0), COUNT(*)
                  FROM subscriptions
                  WHERE voided_at IS NULL AND amount > 0
-                   AND COALESCE(NULLIF(created_at, ''), start_date) BETWEEN ?1 AND ?2
+                   AND COALESCE(NULLIF(paid_on, ''), substr(NULLIF(created_at, ''), 1, 10), start_date)
+                       BETWEEN ?1 AND ?2
                  GROUP BY plan_key ORDER BY plan_key",
             )
             .map_err(err)?;
@@ -271,9 +278,20 @@ pub fn build_report(conn: &Connection, from: &str, to: &str) -> Result<Report, S
         .map_err(err)?;
     let product_profit_total = product_sales_total - product_cogs_total;
 
+    let (debt_collected_count, debt_collected_total): (i64, i64) = conn
+        .query_row(
+            "SELECT COUNT(*), COALESCE(SUM(p.amount), 0)
+             FROM debt_payments p
+             JOIN debts d ON d.id = p.debt_id
+             WHERE p.voided_at IS NULL AND d.voided_at IS NULL AND p.paid_on BETWEEN ?1 AND ?2",
+            params![from, to],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .map_err(err)?;
+
     let subscription_total: i64 = income_by_plan.iter().map(|p| p.amount).sum();
     let sales_count: i64 = income_by_plan.iter().map(|p| p.count).sum();
-    let income_total = subscription_total + other_income_total;
+    let income_total = subscription_total + other_income_total + debt_collected_total;
     let expense_total: i64 = expense_by_category.iter().map(|c| c.amount).sum();
 
     Ok(Report {
@@ -288,6 +306,8 @@ pub fn build_report(conn: &Connection, from: &str, to: &str) -> Result<Report, S
         product_profit_total,
         expense_total,
         expense_by_category,
+        debt_collected_total,
+        debt_collected_count,
         net: income_total + product_profit_total - expense_total,
     })
 }
@@ -334,5 +354,23 @@ mod tests {
 
         let empty = build_report(&c, "2025-01-01", "2025-01-31").unwrap();
         assert_eq!((empty.income_total, empty.expense_total, empty.net), (0, 0, 0));
+    }
+
+    #[test]
+    fn subscriptions_count_on_their_payment_date_not_the_entry_date() {
+        let c = Connection::open_in_memory().unwrap();
+        db::init(&c).unwrap();
+        c.execute_batch(
+            "INSERT INTO members (id, first_name, last_name) VALUES (1, 'Ali', 'R');
+             -- Paid on 2026-05-30 but entered two weeks later on 2026-06-14.
+             INSERT INTO subscriptions (member_id, start_date, months, end_date, plan_key, amount, created_at, paid_on)
+                VALUES (1, '2026-05-30', 1, '2026-06-30', 'public', 2000000, '2026-06-14', '2026-05-30');",
+        )
+        .unwrap();
+        let may = build_report(&c, "2026-05-01", "2026-05-31").unwrap();
+        assert_eq!(may.income_total, 2_000_000);
+        assert_eq!(may.sales_count, 1);
+        let june = build_report(&c, "2026-06-01", "2026-06-30").unwrap();
+        assert_eq!(june.income_total, 0);
     }
 }

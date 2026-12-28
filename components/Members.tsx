@@ -5,15 +5,18 @@ import { api, Billing, ClassInfo, Member, Plan, SubscriptionRow } from "@/lib/ap
 import { saveCsvFile } from "@/lib/csv";
 import { useConfirm } from "@/lib/confirm";
 import { useI18n } from "@/lib/i18n";
-import { formatDate, toEnglishDigits, toPersianDigits } from "@/lib/jalali";
+import { addJalaliMonths, formatDate, toEnglishDigits, toPersianDigits } from "@/lib/jalali";
 import { formatToman } from "@/lib/money";
 import { fullName } from "@/lib/names";
+import { toIso } from "@/lib/period";
 import { formatTime } from "@/lib/time";
 import { useAction, useErrorText, useSaveShortcut } from "./common";
 import { useToast } from "./Toast";
 import { Select } from "./Select";
 import { PaymentPill } from "./Payment";
 import { ReceiptData, ReceiptModal } from "./Receipt";
+import { JalaliDatePicker } from "./JalaliDatePicker";
+import { MemberDebts } from "./Debts";
 
 const SEARCH_KEY = "gym:members-search";
 
@@ -26,7 +29,7 @@ export function Members({
   manager: boolean;
   clubName: string;
 }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const errorText = useErrorText();
   const run = useAction();
   const toast = useToast();
@@ -164,6 +167,9 @@ export function Members({
                     </span>
                   )}
                   {m.is_guest && <span className="pill guest">{t("status_guest")}</span>}
+                  {m.debt_total > 0 && (
+                    <span className="pill debt">{t("debt_badge", { amount: formatToman(m.debt_total, lang) })}</span>
+                  )}
                   {m.checked_in_today && <div className="muted small">{t("checked_in_today")}</div>}
                 </div>
                 <div className="actions">
@@ -191,6 +197,7 @@ export function Members({
                   martialArts={martialArts}
                   manager={manager}
                   onReceipt={setReceipt}
+                  onMembersChanged={() => load(search)}
                 />
               )}
             </div>
@@ -229,12 +236,18 @@ function MemberForm({
   const [plans, setPlans] = useState<Plan[]>([]);
   const [classes, setClasses] = useState<ClassInfo[]>([]);
   const [classId, setClassId] = useState("");
-  const [paidNow, setPaidNow] = useState(false);
+  // "none" = no subscription now, "paid" = paid subscription, "debt" = unpaid (recorded as debt).
+  const [subMode, setSubMode] = useState<"none" | "paid" | "debt">("none");
   const [planKey, setPlanKey] = useState("public");
   const [months, setMonths] = useState(1);
+  // The payment date (or debt date) can be chosen by hand, e.g. when a payment is entered late.
+  const [paidOn, setPaidOn] = useState(() => toIso(new Date()));
+  const [debtOn, setDebtOn] = useState(() => toIso(new Date()));
 
   // Set once the member has been created, so a retry never creates a second one.
   const [createdId, setCreatedId] = useState<number | null>(null);
+  // Set once the subscription or debt has been saved, so a retry never records it twice.
+  const [subDone, setSubDone] = useState(false);
 
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -246,11 +259,13 @@ function MemberForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const today = toIso(new Date());
   const plan = plans.find((p) => p.key === planKey);
   const priceTotal = plan ? plan.price_toman * months : 0;
   const showSubscription = isNew && !guest;
   const showClass = isNew && martialArts && manager;
   const created = createdId !== null;
+  const num = (n: number) => (lang === "fa" ? toPersianDigits(n) : String(n));
 
   async function submit(e?: FormEvent) {
     e?.preventDefault();
@@ -265,7 +280,7 @@ function MemberForm({
       return;
     }
 
-    if (showSubscription && paidNow && priceTotal <= 0) {
+    if (showSubscription && subMode !== "none" && priceTotal <= 0) {
       setError(t("err_plan_price_not_set"));
       return;
     }
@@ -290,8 +305,9 @@ function MemberForm({
       if (showClass && classId !== "") {
         await api.setMemberClass(id, Number(classId));
       }
-      if (showSubscription && paidNow) {
-        await api.addSubscription(id, months, planKey);
+      if (showSubscription && subMode === "paid" && !subDone) {
+        await api.addSubscription(id, months, planKey, paidOn);
+        setSubDone(true);
         const latest = (await api.listMemberSubscriptions(id))[0];
         if (latest) {
           onReceipt({
@@ -306,6 +322,20 @@ function MemberForm({
             soldBy: latest.sold_by,
           });
         }
+      }
+      if (showSubscription && subMode === "debt" && !subDone) {
+        await api.addDebt({
+          member_id: id,
+          title: t("debt_unpaid_title", {
+            plan: t(`plan_${planKey}`),
+            months: t("month_option", { n: num(months) }),
+          }),
+          amount: priceTotal,
+          incurred_on: debtOn,
+          plan_key: planKey,
+          months,
+        });
+        setSubDone(true);
       }
       toast.success(t("toast_member_saved"));
       onDone();
@@ -322,6 +352,12 @@ function MemberForm({
   return (
     <form className="panel" onSubmit={submit}>
       <h2 className="subtitle">{isNew ? t("add_member") : t("edit")}</h2>
+
+      <div className="field">
+        <span className="label-text">{t("member_since")}</span>
+        <div className="duration-chip">{formatDate(isNew ? today : member.created_at, lang)}</div>
+        {isNew && <span className="muted small">{t("member_since_hint")}</span>}
+      </div>
 
       <div className="grid-2">
         <div className="field">
@@ -397,13 +433,21 @@ function MemberForm({
 
       {showSubscription && (
         <div className="detail-block">
-          <label className="toggle">
-            <input type="checkbox" checked={paidNow} onChange={(e) => setPaidNow(e.target.checked)} />
-            <span>
-              <strong>{t("member_subscription_now")}</strong>
-            </span>
-          </label>
-          {paidNow && (
+          <span className="label-text">{t("subscription_now_label")}</span>
+          <div className="chips" role="group" aria-label={t("subscription_now_label")}>
+            {(["none", "paid", "debt"] as const).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                className={`chip ${subMode === mode ? "on" : ""}`}
+                disabled={created}
+                onClick={() => setSubMode(mode)}
+              >
+                {t(mode === "none" ? "sub_none" : mode === "paid" ? "sub_paid" : "sub_unpaid")}
+              </button>
+            ))}
+          </div>
+          {subMode !== "none" && (
             <div className="grid-2">
               <div className="field">
                 <label htmlFor="member-plan">{t("subscription_plan")}</label>
@@ -411,6 +455,7 @@ function MemberForm({
                   id="member-plan"
                   value={planKey}
                   ariaLabel={t("subscription_plan")}
+                  disabled={created}
                   onChange={setPlanKey}
                   options={plans.map((p) => ({ value: p.key, label: t(`plan_${p.key}`) }))}
                 />
@@ -421,10 +466,11 @@ function MemberForm({
                   id="member-months"
                   value={String(months)}
                   ariaLabel={t("months")}
+                  disabled={created}
                   onChange={(v) => setMonths(Number(v))}
                   options={Array.from({ length: 24 }, (_, i) => ({
                     value: String(i + 1),
-                    label: t("month_option", { n: lang === "fa" ? toPersianDigits(i + 1) : String(i + 1) }),
+                    label: t("month_option", { n: num(i + 1) }),
                   }))}
                 />
               </div>
@@ -434,6 +480,37 @@ function MemberForm({
                   {priceTotal > 0 ? formatToman(priceTotal, lang) : t("price_not_set")}
                 </div>
               </div>
+              {subMode === "paid" ? (
+                <div className="field wide">
+                  <label htmlFor="member-paid-on">{t("payment_date")}</label>
+                  <JalaliDatePicker
+                    id="member-paid-on"
+                    value={paidOn}
+                    max={today}
+                    disabled={created}
+                    onChange={setPaidOn}
+                  />
+                  <span className="muted small">{t("payment_date_hint")}</span>
+                  <span className="muted small">
+                    {t("sub_preview", {
+                      start: formatDate(paidOn, lang),
+                      end: formatDate(addJalaliMonths(paidOn, months), lang),
+                    })}
+                  </span>
+                </div>
+              ) : (
+                <div className="field wide">
+                  <label htmlFor="member-debt-on">{t("debt_date")}</label>
+                  <JalaliDatePicker
+                    id="member-debt-on"
+                    value={debtOn}
+                    max={today}
+                    disabled={created}
+                    onChange={setDebtOn}
+                  />
+                  <span className="muted small">{t("debt_date_hint")}</span>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -517,6 +594,9 @@ function SubscriptionHistory({
                   {r.sold_by
                     ? t("sold_on_by", { date: formatDate(r.sold_on, lang), name: r.sold_by })
                     : t("sold_on", { date: formatDate(r.sold_on, lang) })}
+                  {r.recorded_on && r.recorded_on !== r.sold_on && (
+                    <> · {t("recorded_on", { date: formatDate(r.recorded_on, lang) })}</>
+                  )}
                 </div>
               </div>
               <div className="actions">
@@ -562,23 +642,29 @@ function MemberDetails({
   martialArts,
   manager,
   onReceipt,
+  onMembersChanged,
 }: {
   member: Member;
   martialArts: boolean;
   manager: boolean;
   onReceipt: (r: ReceiptData) => void;
+  onMembersChanged: () => void;
 }) {
   const { t, lang } = useI18n();
   const errorText = useErrorText();
   const run = useAction();
   const toast = useToast();
+  const today = toIso(new Date());
   const [billing, setBilling] = useState<Billing | null>(null);
   const [classes, setClasses] = useState<ClassInfo[]>([]);
   const [plans, setPlans] = useState<Plan[]>([]);
   const [planKey, setPlanKey] = useState("public");
   const [months, setMonths] = useState(1);
+  // The day the money was received; defaults to today but can be chosen by hand.
+  const [paidOn, setPaidOn] = useState(today);
   const [classId, setClassId] = useState<string>("");
   const [historyVersion, setHistoryVersion] = useState(0);
+  const [debtVersion, setDebtVersion] = useState(0);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -587,10 +673,8 @@ function MemberDetails({
       const b = await api.getMemberBilling(member.id);
       setBilling(b);
       setClassId(b.class_id === null ? "" : String(b.class_id));
-      if (martialArts) {
-        setClasses(await api.listClasses());
-        setPlans(await api.listPlans());
-      }
+      setPlans(await api.listPlans());
+      if (martialArts) setClasses(await api.listClasses());
       setError("");
     } catch (e) {
       setError(errorText(e));
@@ -607,7 +691,7 @@ function MemberDetails({
     if (busy) return;
     setBusy(true);
     try {
-      await api.addSubscription(member.id, months, planKey);
+      await api.addSubscription(member.id, months, planKey, paidOn);
       toast.success(t("toast_subscription_added"));
       const latest = (await api.listMemberSubscriptions(member.id))[0];
       if (latest) {
@@ -623,6 +707,7 @@ function MemberDetails({
           soldBy: latest.sold_by,
         });
       }
+      setPaidOn(toIso(new Date()));
       await load();
       setHistoryVersion((v) => v + 1);
     } catch (err) {
@@ -640,12 +725,25 @@ function MemberDetails({
     await load();
   }
 
+  function debtsChanged() {
+    setDebtVersion((v) => v + 1);
+    load();
+    onMembersChanged();
+  }
+
   const num = (n: number) => (lang === "fa" ? toPersianDigits(n) : String(n));
   const plan = plans.find((p) => p.key === planKey);
   const priceTotal = plan ? plan.price_toman * months : 0;
+  // A new subscription starts when the current one ends, or on the payment date if none is running.
+  const startPreview = billing?.end_date && billing.end_date > paidOn ? billing.end_date : paidOn;
+  const endPreview = addJalaliMonths(startPreview, months);
 
   return (
     <div className="details">
+      <p className="muted small full">
+        {t("member_since")}: {formatDate(member.created_at, lang)}
+      </p>
+
       <div className="detail-block">
         <div className="block-head">
           <span className="block-title">{t("subscription_title")}</span>
@@ -661,32 +759,49 @@ function MemberDetails({
                 {t("ends_on", { date: formatDate(billing.end_date, lang) })}
               </p>
             )}
-            {(<form className="stack" onSubmit={addSub}>
-                <div className="inline-form">
-                  <Select
-                    ariaLabel={t("subscription_plan")}
-                    value={planKey}
-                    onChange={setPlanKey}
-                    options={plans.map((p) => ({ value: p.key, label: t(`plan_${p.key}`) }))}
-                  />
-                  <Select
-                    ariaLabel={t("months")}
-                    value={String(months)}
-                    onChange={(v) => setMonths(Number(v))}
-                    options={Array.from({ length: 24 }, (_, i) => ({
-                      value: String(i + 1),
-                      label: t("month_option", { n: num(i + 1) }),
-                    }))}
-                  />
-                </div>
+            <form className="stack" onSubmit={addSub}>
+              <div className="inline-form">
+                <Select
+                  ariaLabel={t("subscription_plan")}
+                  value={planKey}
+                  onChange={setPlanKey}
+                  options={plans.map((p) => ({ value: p.key, label: t(`plan_${p.key}`) }))}
+                />
+                <Select
+                  ariaLabel={t("months")}
+                  value={String(months)}
+                  onChange={(v) => setMonths(Number(v))}
+                  options={Array.from({ length: 24 }, (_, i) => ({
+                    value: String(i + 1),
+                    label: t("month_option", { n: num(i + 1) }),
+                  }))}
+                />
+              </div>
+              <div className="field">
+                <label htmlFor={`sub-paid-on-${member.id}`}>{t("payment_date")}</label>
+                <JalaliDatePicker
+                  id={`sub-paid-on-${member.id}`}
+                  value={paidOn}
+                  max={today}
+                  onChange={setPaidOn}
+                />
+                <span className="muted small">{t("payment_date_hint")}</span>
+              </div>
+              <span className="muted small">
+                {t("sub_preview", {
+                  start: formatDate(startPreview, lang),
+                  end: formatDate(endPreview, lang),
+                })}
+              </span>
+              <div className="row">
                 <span className="muted small">
                   {priceTotal > 0 ? formatToman(priceTotal, lang) : t("price_not_set")}
                 </span>
                 <button type="submit" className="btn btn-primary" disabled={busy}>
                   {t("add_subscription")}
                 </button>
-              </form>
-            )}
+              </div>
+            </form>
           </>
         )}
       </div>
@@ -733,6 +848,14 @@ function MemberDetails({
           }}
         />
       )}
+
+      <MemberDebts
+        memberId={member.id}
+        manager={manager}
+        plans={plans}
+        version={debtVersion}
+        onChanged={debtsChanged}
+      />
 
       {error && <p className="error">{error}</p>}
     </div>

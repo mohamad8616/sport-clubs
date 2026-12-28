@@ -39,6 +39,7 @@ export const HELP: Record<Lang, HelpSection[]> = {
         "Press \"Add member\". Only the first name is required. The last name is optional. Phone number is optional; Persian digits (۰۹۱۲...) are converted automatically. Tick \"Guest\" for a visitor who does not need a subscription.",
         "Search matches names or phone numbers, and understands both Persian/Arabic letter forms (ي/ی and ك/ک). Your search stays while you switch pages. \"Export CSV\" saves the current list as an Excel-ready UTF-8 file.",
         "For a regular member you can also record a subscription at the same time: choose the plan (public classes, half-VIP or VIP) and the number of months. The total price is shown before you save. After saving (or selling from Details), a printable payment receipt opens; use \"Print receipt\" or reprint any past payment from Subscription history with \"Receipt\".",
+        "When you add a member, the member-since date is saved as today. If you record a subscription at the same time, choose \"Paid now\" and set the payment date (Jalali calendar) to the day the money was really received — the subscription starts on that date and the income is counted there, even if you enter it weeks later. Choose \"Unpaid (add to debt)\" to save the subscription as money the member still owes. You can also add a subscription later in Details with its own payment date.",
         "Use \"Details\" to see the payment status, add a subscription, change the class or view the subscription history. Use \"Deactivate\" for a member who has left; the member's data is kept.",
       ],
     },
@@ -55,6 +56,7 @@ export const HELP: Record<Lang, HelpSection[]> = {
       title: "6. Subscriptions",
       paragraphs: [
         "A subscription lasts a number of Jalali months. If the member still has time left, the new subscription starts when the current one ends, so no days are lost.",
+        "Every subscription keeps its own payment date: the receipt shows it, and the Accounting report counts the income in the month of that date — not the day you typed it in.",
         "Only the manager can void a subscription, and only the most recent one. A voided subscription no longer counts as paid or as income, but stays in the history.",
       ],
     },
@@ -84,6 +86,7 @@ export const HELP: Record<Lang, HelpSection[]> = {
       title: "10. Accounting (manager)",
       paragraphs: [
         "Choose a month and year in the Jalali calendar. The report shows income from subscriptions and other services, expenses by category, and the net profit. Add expenses such as rent, salaries, equipment and utilities. \"Export CSV\" saves the report for Excel.",
+        "Debts are listed in Accounting too: record a debt for a member (for example months of unpaid classes), receive payments in parts with their payment date, and see the total outstanding debt and this month's debt collections. A debt payment counts as income on its payment date, and every member's debt is shown on their profile as well.",
       ],
     },
     {
@@ -150,6 +153,7 @@ export const HELP: Record<Lang, HelpSection[]> = {
         "روی «افزودن عضو» بزنید. فقط نام الزامی است و نام خانوادگی اختیاری است. شماره تلفن هم اختیاری است و ارقام فارسی (۰۹۱۲...) خودکار تبدیل می‌شوند. برای مهمانی که اشتراک ماهانه ندارد، گزینه «مهمان» را فعال کنید.",
         "جستجو بر اساس نام یا شماره تلفن کار می‌کند و شکل‌های عربی و فارسی حروف (ي/ی و ك/ک) را با هم می‌شناسد. متن جستجو هنگام جابه‌جایی بین صفحه‌ها حفظ می‌شود. با «خروجی CSV» فهرست فعلی را در قالب فایل مناسب اکسل ذخیره کنید.",
         "برای عضو عادی می‌توانید همان لحظه اشتراک هم ثبت کنید: طرح (کلاس‌های عمومی، نیمه VIP یا VIP) و تعداد ماه را انتخاب کنید. مبلغ کل پیش از ذخیره نمایش داده می‌شود. پس از ذخیره (یا فروش اشتراک در «جزئیات»)، رسید پرداخت باز می‌شود؛ با «چاپ رسید» آن را چاپ کنید. رسید پرداخت‌های قبلی هم با دکمه «رسید» در سابقه اشتراک‌ها قابل چاپ است.",
+        "هنگام افزودن عضو، تاریخ عضویت روی امروز ثبت می‌شود. اگر همان لحظه اشتراک ثبت کنید، گزینه «پرداخت شده» را انتخاب کنید و «تاریخ پرداخت» را با تقویم شمسی روی روزی بگذارید که پول را واقعاً گرفته‌اید — اشتراک از همان تاریخ شروع می‌شود و درآمد در همان تاریخ حساب می‌شود، حتی اگر چند هفته بعد ثبتش کنید. با گزینه «پرداخت نشده (ثبت به‌عنوان بدهی)» اشتراک به‌عنوان بدهی عضو ذخیره می‌شود. بعداً هم می‌توانید در «جزئیات» اشتراک را با تاریخ پرداخت دلخواه ثبت کنید.",
         "با «جزئیات» وضعیت پرداخت را ببینید، اشتراک جدید ثبت کنید، کلاس را تغییر دهید یا سابقه اشتراک‌ها را ببینید. برای عضوی که رفته است «غیرفعال‌سازی» را بزنید؛ اطلاعات او حفظ می‌شود.",
       ],
     },
@@ -166,6 +170,7 @@ export const HELP: Record<Lang, HelpSection[]> = {
       title: "۶. اشتراک‌ها",
       paragraphs: [
         "اشتراک به تعداد ماه شمسی است. اگر عضو هنوز زمان دارد، اشتراک جدید از پایان اشتراک فعلی شروع می‌شود تا روزی از دست نرود.",
+        "هر اشتراک تاریخ پرداخت خودش را دارد؛ رسید همان تاریخ را نشان می‌دهد و گزارش حسابداری درآمد را در ماهِ همان تاریخ حساب می‌کند، نه روزی که ثبت شده است.",
         "فقط مدیر می‌تواند یک اشتراک را باطل کند، و فقط آخرین اشتراک را. اشتراک باطل‌شده دیگر پرداخت‌شده یا درآمد حساب نمی‌شود، ولی در سابقه می‌ماند.",
       ],
     },
@@ -195,6 +200,7 @@ export const HELP: Record<Lang, HelpSection[]> = {
       title: "۱۰. حسابداری (مدیر)",
       paragraphs: [
         "ماه و سال شمسی را انتخاب کنید. گزارش، درآمد اشتراک‌ها و سایر خدمات، هزینه‌ها به تفکیک دسته و سود خالص را نشان می‌دهد. هزینه‌هایی مثل اجاره، حقوق، تجهیزات و قبوض را ثبت کنید. با «خروجی CSV» گزارش را برای اکسل ذخیره کنید.",
+        "بدهی‌ها در حسابداری هم دیده می‌شوند: برای عضو بدهی ثبت کنید (مثلاً چند ماه کلاس پرداخت‌نشده)، پرداخت‌ها را بخش‌بخش با تاریخ پرداخت دریافت کنید و مجموع بدهی‌های معوق و وصولی بدهی‌های همان ماه را ببینید. پرداخت بدهی در تاریخ پرداخت آن به‌عنوان درآمد حساب می‌شود و بدهی هر عضو در پروفایل او هم نمایش داده می‌شود.",
       ],
     },
     {
@@ -261,6 +267,7 @@ export const HELP: Record<Lang, HelpSection[]> = {
         "«زیادکردنی ئەندام» دابگرە. تەنها ناوی یەکەم پێویستە. ناوی خێزانی ئارەزوومەندانەیە. ژمارە تەلەفۆن ئارەزوومەندانەیە؛ ژمارە فارسییەکان (۰۹۱۲...) بە شێوەیەکی خۆکار دەگۆڕدرێن. «میوان» نیشان بکە بۆ سەردانکەرێک کە پێویستی بە ئەشتراک نییە.",
         "گەڕان ناو یان ژمارە تەلەفۆن دەگەڕێت و شێوەکانی پیتی فارسی/عەرەبی (ي/ی و ك/ک) دەناسێت. گەڕانەکەت کاتێک لە پەڕەکان دەگۆڕیت دەمێنێتەوە. «هەناردەکردنی CSV» لیستی ئێستا وەک فایلێکی UTF-8 بۆ ئێکسڵ پاشەکەوت دەکات.",
         "بۆ ئەندامێکی ئاسایی دەتوانیت هەمان کات ئەشتراکیش تۆمار بکەیت: پلان (پۆلە گشتییەکان، نیوە VIP یان VIP) و ژمارەی مانگەکان هەڵبژێرە. کۆی نرخ پێش پاشەکەوتکردن پیشان دەدرێت. دوای پاشەکەوتکردن (یان فرۆشتن لە «وردەکارییەکان»)، وەسڵی پارەدانی چاپکراو دەکرێتەوە؛ «چاپکردنی وەسڵ» دابگرە، یان هەر پارەدانێکی پێشووتر لە مێژووی ئەشتراک بە «وەسڵ» دووبارە چاپ بکە.",
+        "کاتێک ئەندام زیاد دەکەیت، بەرواری ئەندامبوون بە ئەمڕۆ تۆمار دەکرێت. ئەگەر هەمان کات ئەشتراک تۆمار بکەیت، «پارەدراو» هەڵبژێرە و «بەرواری پارەدان» بە ڕۆژژمێری کۆچی لەسەر ئەو ڕۆژە دابنێ کە پارەکەت بەڕاستی وەرگرتووە — ئەشتراک لەو بەروارە دەست پێدەکات و داهات لەوێ هەژمار دەکرێت، تەنانەت ئەگەر چەند هەفتەیەک دواتر تۆماری بکەیت. بە «پارەنەدراو (وەک قەرز تۆمار بکە)» ئەشتراکەکە وەک قەرزی ئەندام پاشەکەوت دەکرێت. دواتریش دەتوانیت لە «وردەکارییەکان» ئەشتراک بە بەرواری پارەدانی دڵخواز تۆمار بکەیت.",
         "«وردەکارییەکان» بەکاربهێنە بۆ بینینی دۆخی پارەدان، زیادکردنی ئەشتراک، گۆڕینی پۆل یان بینینی مێژووی ئەشتراک. «ناچالاککردن» بۆ ئەندامێک کە ڕۆیشتووە بەکاربهێنە؛ زانیارییەکانی دەپارێزرێت.",
       ],
     },
@@ -277,6 +284,7 @@ export const HELP: Record<Lang, HelpSection[]> = {
       title: "٦. ئەشتراکەکان",
       paragraphs: [
         "ئەشتراک بۆ ماوەی چەند مانگێکی کۆچییە. ئەگەر ئەندام هێشتا کاتێکی ماوە، ئەشتراکی نوێ کاتێک ئەشتراکی ئێستا کۆتایی دێت دەست پێدەکات، بۆ ئەوەی هیچ ڕۆژێک لەدەست نەچێت.",
+        "هەر ئەشتراکێک بەرواری پارەدانی خۆی هەیە؛ وەسڵەکە ئەو بەروارە نیشان دەدات و ڕاپۆرتی ژمێریاریش داهات لە مانگی ئەو بەروارە هەژمار دەکات، نەک ڕۆژی تۆمارکردنەکەی.",
         "تەنها بەڕێوەبەر دەتوانێت ئەشتراک هەڵبوەشێنێتەوە، و تەنها دوایین ئەشتراک. ئەشتراکی هەڵوەشێنراوەتەوە دیگر وەک پارەدراو یان داهات هەژمار ناکرێت، بەڵام لە مێژوودا دەمێنێتەوە.",
       ],
     },
@@ -306,6 +314,7 @@ export const HELP: Record<Lang, HelpSection[]> = {
       title: "١٠. ژمێریاری (بەڕێوەبەر)",
       paragraphs: [
         "مانگ و ساڵێک لە ڕۆژژمێری کۆچی هەڵبژێرە. ڕاپۆرتەکە داهات لە ئەشتراکەکان و خزمەتگوزارییەکانی تر، خەرجییەکان بەپێی جۆر و قازانجی ساف نیشان دەدات. خەرجییەکانی وەک کرێی شوێن، مووچە، ئامێر و کارەبا و ئاو زیاد بکە. «هەناردەکردنی CSV» ڕاپۆرتەکە بۆ ئێکسڵ پاشەکەوت دەکات.",
+        "قەرزەکان لە ژمێریاریشدا دەبینرێن: بۆ ئەندام قەرز تۆمار بکە (بۆ نموونە چەند مانگ پۆلی پارەنەدراو)، پارەدانەکان بەش بەش لەگەڵ بەرواری پارەدان وەربگرە و کۆی قەرزەکانی ماوە و وەرگیراوەکانی ئەو مانگە ببینە. پارەدانی قەرز لە بەرواری پارەدانەکەی وەک داهات هەژمار دەکرێت و قەرزی هەر ئەندامێک لە پرۆفایلەکەشیدا پیشان دەدرێت.",
       ],
     },
     {

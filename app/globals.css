@@ -237,6 +237,7 @@ h1 { margin: 0; font-size: 1.6rem; }
   margin-top: -4px;
 }
 .details .error { grid-column: 1 / -1; }
+.details > .full { grid-column: 1 / -1; }
 
 .detail-block {
   background: var(--bg);
@@ -778,6 +779,136 @@ h3, .block-title { font-size: 1.05rem; font-weight: 700; line-height: 1.5; }
 .qty-input { width: 96px; }
 .ledger-table { font-size: 0.9rem; }
 .ledger-table th, .ledger-table td { padding: 8px 5px; white-space: nowrap; }
+
+/* ===== Jalali date picker (typed date + calendar) ===== */
+.datepicker { position: relative; width: 100%; }
+.datepicker-row { display: flex; gap: 8px; align-items: stretch; }
+.datepicker-input { flex: 1; min-width: 0; direction: ltr; text-align: left; }
+.datepicker-btn {
+  flex: 0 0 auto;
+  width: 46px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--surface-2);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+.datepicker-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.datepicker-btn:disabled { opacity: 0.5; cursor: default; }
+.datepicker-pop {
+  position: absolute;
+  z-index: 160;
+  top: calc(100% + 6px);
+  inset-inline-start: 0;
+  width: 300px;
+  max-width: min(300px, 92vw);
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--surface-2);
+  border-radius: 12px;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.4);
+  animation: selectIn 0.18s ease both;
+}
+.datepicker.open-up .datepicker-pop { top: auto; bottom: calc(100% + 6px); }
+.datepicker-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 10px; }
+.datepicker-title { font-weight: 700; font-size: 0.98rem; white-space: nowrap; }
+.datepicker-nav { display: flex; gap: 4px; }
+.datepicker-nav button {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px solid var(--surface-2);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+.datepicker-nav button:hover { border-color: var(--accent); color: var(--accent); }
+.datepicker-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.datepicker-wday { text-align: center; font-size: 0.75rem; font-weight: 700; color: var(--muted); padding: 4px 0; }
+.datepicker-blank { height: 34px; }
+.datepicker-day {
+  height: 34px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.92rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+.datepicker-day:hover:not(:disabled) { background: var(--surface-2); }
+.datepicker-day.today { border-color: var(--accent); color: var(--accent); font-weight: 700; }
+.datepicker-day.selected { background: var(--accent); color: var(--accent-text); font-weight: 800; border-color: var(--accent); }
+.datepicker-day:disabled { opacity: 0.3; cursor: default; }
+.datepicker-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--surface-2);
+}
+
+/* ===== Debts ===== */
+.pill.debt { background: #991b1b; color: #ffffff; }
+.pill.settled { background: #16a34a; color: #ffffff; }
+.debt-item {
+  background: var(--bg);
+  border: 1px solid var(--surface-2);
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.debt-item.settled, .debt-item.voided { opacity: 0.78; }
+.debt-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.debt-amounts { display: flex; gap: 14px; flex-wrap: wrap; align-items: baseline; }
+.debt-remaining { color: var(--danger); font-weight: 800; }
+.debt-payments { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.debt-payment-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--surface-2);
+  font-size: 0.9rem;
+}
+.debt-payment-row.struck { opacity: 0.6; }
+.debt-pay-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: flex-end;
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px dashed var(--surface-2);
+  background: var(--surface);
+}
+.debt-pay-form .field { flex: 1 1 160px; min-width: 140px; }
+.debt-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 640px) {
+  .debt-form-grid { grid-template-columns: 1fr; }
+}
 
 @media print {
   body:has(.receipt-overlay) .app,

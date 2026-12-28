@@ -8,6 +8,7 @@ mod billing;
 mod classes;
 mod club;
 mod db;
+mod debts;
 mod finance;
 mod income;
 mod jalali;
@@ -74,6 +75,12 @@ fn main() {
             billing::add_subscription,
             billing::list_member_subscriptions,
             billing::void_subscription,
+            debts::list_member_debts,
+            debts::add_debt,
+            debts::record_debt_payment,
+            debts::void_debt,
+            debts::void_debt_payment,
+            debts::debts_overview,
             classes::list_classes,
             classes::create_class,
             classes::update_class,

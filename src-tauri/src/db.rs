@@ -127,6 +127,35 @@ pub fn init(conn: &Connection) -> Result<()> {
          INSERT OR IGNORE INTO plans (key, price_toman)
             VALUES ('public', 0), ('half_vip', 0), ('vip', 0);
 
+         -- Debts: money a member still owes (unpaid subscriptions, class fees, ...).
+         -- Payments are kept separately so a debt can be paid in parts and every payment
+         -- has its own date for the accounting report.
+         CREATE TABLE IF NOT EXISTS debts (
+            id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            member_id   INTEGER NOT NULL REFERENCES members(id),
+            title       TEXT NOT NULL,
+            amount      INTEGER NOT NULL CHECK (amount > 0),
+            incurred_on TEXT NOT NULL,
+            plan_key    TEXT,
+            months      INTEGER,
+            created_at  TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+            created_by  INTEGER,
+            voided_at   TEXT,
+            voided_by   INTEGER
+         );
+
+         CREATE TABLE IF NOT EXISTS debt_payments (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            debt_id    INTEGER NOT NULL REFERENCES debts(id),
+            member_id  INTEGER NOT NULL REFERENCES members(id),
+            paid_on    TEXT NOT NULL,
+            amount     INTEGER NOT NULL CHECK (amount > 0),
+            created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+            created_by INTEGER,
+            voided_at  TEXT,
+            voided_by  INTEGER
+         );
+
          -- ===== Product sales & inventory (perpetual moving-average inventory) =====
          CREATE TABLE IF NOT EXISTS products (
             id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -209,6 +238,9 @@ pub fn init(conn: &Connection) -> Result<()> {
             balance_value INTEGER NOT NULL
          );
 
+         CREATE INDEX IF NOT EXISTS idx_debts_member ON debts(member_id);
+         CREATE INDEX IF NOT EXISTS idx_debt_payments_debt ON debt_payments(debt_id);
+         CREATE INDEX IF NOT EXISTS idx_debt_payments_paid_on ON debt_payments(paid_on);
          CREATE INDEX IF NOT EXISTS idx_products_name ON products(name);
          CREATE INDEX IF NOT EXISTS idx_product_purchases_date ON product_purchases(purchased_on);
          CREATE INDEX IF NOT EXISTS idx_product_sales_date ON product_sales(sold_on);
@@ -229,6 +261,14 @@ pub fn init(conn: &Connection) -> Result<()> {
     ensure_column(conn, "subscriptions", "created_by", "INTEGER")?;
     ensure_column(conn, "subscriptions", "voided_at", "TEXT")?;
     ensure_column(conn, "subscriptions", "voided_by", "INTEGER")?;
+    // The date the money was actually received. Older rows used created_at as the sale date,
+    // so copy it over once for them.
+    ensure_column(conn, "subscriptions", "paid_on", "TEXT NOT NULL DEFAULT ''")?;
+    conn.execute(
+        "UPDATE subscriptions SET paid_on = substr(created_at, 1, 10)
+         WHERE paid_on = '' AND created_at != ''",
+        [],
+    )?;
 
     Ok(())
 }
@@ -265,12 +305,14 @@ mod tests {
         let conn = Connection::open_in_memory().unwrap();
         init(&conn).unwrap();
         init(&conn).unwrap();
-        for col in ["plan_key", "amount", "created_at", "created_by", "voided_at", "voided_by"] {
+        for col in ["plan_key", "amount", "created_at", "created_by", "voided_at", "voided_by", "paid_on"] {
             assert!(columns(&conn, "subscriptions").contains(&col.to_string()), "{col}");
         }
         let plans: i64 = conn.query_row("SELECT COUNT(*) FROM plans", [], |r| r.get(0)).unwrap();
         assert_eq!(plans, 3);
         for table in [
+            "debts",
+            "debt_payments",
             "products",
             "product_purchases",
             "product_purchase_items",
@@ -330,5 +372,22 @@ mod tests {
             .query_row("SELECT weekday FROM class_days WHERE class_id = 1", [], |r| r.get(0))
             .unwrap();
         assert_eq!(day, 2);
+    }
+
+    #[test]
+    fn paid_on_is_backfilled_from_the_old_sale_date() {
+        let conn = Connection::open_in_memory().unwrap();
+        init(&conn).unwrap();
+        conn.execute_batch(
+            "INSERT INTO members (id, first_name, last_name) VALUES (1, 'Ali', 'R');
+             INSERT INTO subscriptions (member_id, start_date, months, end_date, plan_key, amount, created_at, paid_on)
+                VALUES (1, '2026-02-10', 1, '2026-03-10', 'public', 2000000, '2026-02-10 12:30:00', '');",
+        )
+        .unwrap();
+        init(&conn).unwrap();
+        let paid_on: String = conn
+            .query_row("SELECT paid_on FROM subscriptions WHERE id = 1", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(paid_on, "2026-02-10");
     }
 }

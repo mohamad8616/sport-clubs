@@ -14,6 +14,10 @@ pub struct Member {
     pub active: bool,
     pub checked_in_today: bool,
     pub is_guest: bool,
+    /// The day the member was registered ("YYYY-MM-DD", local date).
+    pub created_at: String,
+    /// Money this member still owes (open debts).
+    pub debt_total: i64,
 }
 
 #[derive(Deserialize)]
@@ -137,7 +141,12 @@ pub fn list_members(search: Option<String>, state: State<AppState>) -> Result<Ve
             "SELECT m.id, m.first_name, m.last_name, m.phone, m.active, m.is_guest,
                     EXISTS (SELECT 1 FROM attendance a
                             WHERE a.member_id = m.id
-                              AND date(a.checked_in_at) = date('now', 'localtime'))
+                              AND date(a.checked_in_at) = date('now', 'localtime')),
+                    substr(COALESCE(NULLIF(m.created_at, ''), date('now', 'localtime')), 1, 10),
+                    COALESCE((SELECT SUM(d.amount - COALESCE(
+                                (SELECT SUM(p.amount) FROM debt_payments p
+                                 WHERE p.debt_id = d.id AND p.voided_at IS NULL), 0))
+                              FROM debts d WHERE d.member_id = m.id AND d.voided_at IS NULL), 0)
              FROM members m
              WHERE REPLACE(REPLACE(m.first_name, 'ي', 'ی'), 'ك', 'ک') LIKE ?1
                 OR REPLACE(REPLACE(m.last_name, 'ي', 'ی'), 'ك', 'ک') LIKE ?1
@@ -157,6 +166,8 @@ pub fn list_members(search: Option<String>, state: State<AppState>) -> Result<Ve
                 active: r.get::<_, i64>(4)? == 1,
                 is_guest: r.get::<_, i64>(5)? == 1,
                 checked_in_today: r.get::<_, i64>(6)? == 1,
+                created_at: r.get(7)?,
+                debt_total: r.get(8)?,
             })
         })
         .map_err(err)?;
@@ -172,7 +183,8 @@ pub fn create_member(input: MemberInput, state: State<AppState>) -> Result<i64, 
     let phone = clean_phone(&input.phone)?;
     let conn = state.db.lock().map_err(err)?;
     conn.execute(
-        "INSERT INTO members (first_name, last_name, is_guest, phone) VALUES (?1, ?2, ?3, ?4)",
+        "INSERT INTO members (first_name, last_name, is_guest, phone, created_at)
+         VALUES (?1, ?2, ?3, ?4, datetime('now', 'localtime'))",
         params![first, last, input.is_guest as i64, phone],
     )
     .map_err(err)?;

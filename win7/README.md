@@ -117,7 +117,7 @@ If the Electron 22 download is slow, set `ELECTRON_MIRROR=https://npmmirror.com/
 
 ## Tests
 
-- `python scripts/e2e-sidecar.py [path-to-sidecar.exe]` exercises all 66 backend commands directly
+- `python scripts/e2e-sidecar.py [path-to-sidecar.exe]` exercises all 72 backend commands directly
   over the JSON-lines sidecar protocol against a temporary `GYM_DATA_DIR` (including Persian-digit
   phones, search normalization, expiring-dashboard window boundaries, password change/reset,
   receptionist permission boundaries, product purchases/sales with freight allocation, moving
@@ -128,7 +128,9 @@ If the Electron 22 download is slow, set `ELECTRON_MIRROR=https://npmmirror.com/
 ## Shared features
 
 The renderer is the exact Next.js export from the root project, so it includes the Dashboard home
-view, member phone numbers and CSV export, printable payment receipts, Enter-to-check-in, the
+view, member phone numbers and CSV export, printable payment receipts, member debts (recorded on
+the member profile and in Accounting, paid in parts with their own payment dates), backdatable
+Jalali payment dates chosen on a calendar, Enter-to-check-in, the
 dedicated **Backup & restore** sidebar page, Profile page, password change/reset, Persian-digit
 money inputs, Ctrl+S shortcuts and the **Product sales & inventory** section (product catalogue,
 wholesale purchases with capitalised freight, point-of-sale with discounts and receipts, moving

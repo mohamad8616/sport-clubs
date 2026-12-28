@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """End-to-end test of the Electron sidecar JSON-lines bridge.
 
-Exercises all 53 backend commands (plus error paths and new features) against an
+Exercises all 72 backend commands (plus error paths and new features) against an
 isolated temporary GYM_DATA_DIR, then checks clean shutdown on stdin EOF.
 
 Usage: python win7/scripts/e2e-sidecar.py [path-to-gym-sidecar.exe]
@@ -216,6 +216,78 @@ def main():
         non_voided = [s for s in subs2 if not s.get("voided_at")]
         call("void_subscription", id=non_voided[0]["id"])
         call_err("err_void_already", "void_subscription", id=non_voided[0]["id"])
+
+        # ---- payment date on subscriptions ----
+        # A payment made in the past but entered today: the subscription starts on the
+        # payment date and the sale keeps that date for receipts and income.
+        past = (datetime.date.today() - datetime.timedelta(days=200)).isoformat()
+        tomorrow = (datetime.date.today() + datetime.timedelta(days=1)).isoformat()
+        s4 = call("create_member", input={"first_name": "Late", "last_name": "Entry", "is_guest": False, "phone": ""})
+        call("add_subscription", memberId=s4, months=1, planKey=plan_key, paidOn=past)
+        s4_sub = call("list_member_subscriptions", memberId=s4)[0]
+        assert s4_sub["sold_on"] == past and s4_sub["start_date"] == past, s4_sub
+        assert s4_sub["recorded_on"] == today, s4_sub
+        call_err("err_date_future", "add_subscription", memberId=s4, months=1, planKey=plan_key, paidOn=tomorrow)
+        call_err("err_expense_date", "add_subscription", memberId=s4, months=1, planKey=plan_key, paidOn="2026-02-30")
+
+        # ---- debts ----
+        d1 = call("add_debt", input={
+            "member_id": m1, "title": "2 months unpaid", "amount": 500000, "incurred_on": past,
+        })
+        d2 = call("add_debt", input={
+            "member_id": m1, "title": "Plan debt", "amount": 1, "incurred_on": past,
+            "plan_key": plan_key, "months": 2,
+        })
+        debts = call("list_member_debts", memberId=m1)
+        assert len(debts) == 2, debts
+        by_id = {d["id"]: d for d in debts}
+        assert by_id[d1]["remaining"] == 500000 and by_id[d1]["paid"] == 0, by_id[d1]
+        assert by_id[d2]["amount"] == 500000 and by_id[d2]["plan_key"] == plan_key and by_id[d2]["months"] == 2, by_id[d2]
+        assert [m for m in call("list_members", search="") if m["id"] == m1][0]["debt_total"] == 1000000
+        assert call("get_member_billing", memberId=m1)["debt_total"] == 1000000
+        assert [m for m in call("list_members", search="") if m["id"] == s4][0]["created_at"] == today
+
+        # Partial payment, entered later with an earlier payment date.
+        assert call("record_debt_payment", input={"debt_id": d1, "amount": 200000, "paid_on": past}) == 300000
+        call_err("err_debt_overpay", "record_debt_payment", input={"debt_id": d1, "amount": 400000, "paid_on": past})
+        call_err("err_date_future", "record_debt_payment", input={"debt_id": d1, "amount": 100, "paid_on": tomorrow})
+        call_err("err_amount", "record_debt_payment", input={"debt_id": d1, "amount": 0, "paid_on": past})
+        call_err("err_debt_not_found", "record_debt_payment", input={"debt_id": 99999, "amount": 100, "paid_on": past})
+
+        ov = call("debts_overview", **{"from": past, "to": past})
+        assert ov["collected_total"] == 200000 and ov["collected_count"] == 1, ov
+        assert ov["outstanding_total"] == 800000 and ov["outstanding_count"] == 2 and ov["debtor_count"] == 1, ov
+        assert ov["collected"][0]["member_name"] == "یوسف احمدی", ov["collected"]
+
+        # A debt with a live payment cannot be voided; void the payment first.
+        call_err("err_debt_has_payments", "void_debt", id=d1)
+        pid = call("list_member_debts", memberId=m1)
+        pay_id = [d for d in pid if d["id"] == d1][0]["payments"][0]["id"]
+        call("void_debt_payment", id=pay_id)
+        call_err("err_payment_already_voided", "void_debt_payment", id=pay_id)
+        call("void_debt", id=d1)
+        call_err("err_debt_already_voided", "void_debt", id=d1)
+        call_err("err_debt_voided", "record_debt_payment", input={"debt_id": d1, "amount": 100, "paid_on": past})
+        assert call("debts_overview", **{"from": past, "to": past})["collected_total"] == 0
+
+        # Settle the plan debt in full, then void that payment and settle it again.
+        assert call("record_debt_payment", input={"debt_id": d2, "amount": 500000, "paid_on": past}) == 0
+        call_err("err_debt_settled", "record_debt_payment", input={"debt_id": d2, "amount": 1, "paid_on": past})
+        d2_row = [d for d in call("list_member_debts", memberId=m1) if d["id"] == d2][0]
+        assert d2_row["settled"] and d2_row["remaining"] == 0 and d2_row["paid"] == 500000, d2_row
+        call("void_debt_payment", id=d2_row["payments"][0]["id"])
+        assert call("record_debt_payment", input={"debt_id": d2, "amount": 500000, "paid_on": past}) == 0
+        ov2 = call("debts_overview", **{"from": past, "to": past})
+        assert ov2["collected_total"] == 500000 and ov2["outstanding_total"] == 0, ov2
+        assert call("debts_overview", **{"from": today, "to": today})["collected_total"] == 0
+
+        # Invalid debts are refused.
+        call_err("err_debt_title", "add_debt", input={"member_id": m1, "title": " ", "amount": 100, "incurred_on": past})
+        call_err("err_date_future", "add_debt", input={"member_id": m1, "title": "x", "amount": 100, "incurred_on": tomorrow})
+        call_err("err_member_not_found", "add_debt", input={"member_id": 99999, "title": "x", "amount": 100, "incurred_on": past})
+        call_err("err_plan_price_not_set", "add_debt", input={
+            "member_id": m1, "title": "x", "amount": 100, "incurred_on": past, "plan_key": "vip", "months": 1,
+        })
 
         # ---- check-ins ----
         call("check_in", memberId=m1)
@@ -462,6 +534,8 @@ EXPECTED_COMMANDS = {
     "complete_setup", "login", "logout", "get_current_user", "change_my_password",
     "backup_database", "restore_database", "export_text_file", "get_member_billing",
     "add_subscription", "list_member_subscriptions", "void_subscription", "list_classes",
+    "list_member_debts", "add_debt", "record_debt_payment", "void_debt", "void_debt_payment",
+    "debts_overview",
     "create_class", "update_class", "delete_class", "class_roster", "set_member_class",
     "current_class", "update_club_name", "list_plans", "update_plan_price", "list_expenses",
     "add_expense", "delete_expense", "report", "list_services", "add_service",

@@ -2,7 +2,7 @@
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useConfirm } from "@/lib/confirm";
-import { api, Expense, Report } from "@/lib/api";
+import { api, DebtsOverview, Expense, Report } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { currentJalali, jalaliMonthBounds, toIso } from "@/lib/period";
 import { formatToman, parseMoneyInput } from "@/lib/money";
@@ -12,6 +12,7 @@ import { saveCsvFile } from "@/lib/csv";
 import { MoneyInput, useAction, useErrorText, useSaveShortcut } from "./common";
 import { useToast } from "./Toast";
 import { OtherIncome } from "./OtherIncome";
+import { AccountingDebts } from "./Debts";
 import { Select } from "./Select";
 
 const CATEGORIES = ["rent", "salary", "equipment", "utilities", "other"];
@@ -26,6 +27,7 @@ export function Finance() {
   const [jm, setJm] = useState(today.jm);
   const [report, setReport] = useState<Report | null>(null);
   const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [overview, setOverview] = useState<DebtsOverview | null>(null);
   const [error, setError] = useState("");
   const [version, setVersion] = useState(0);
   const [exporting, setExporting] = useState(false);
@@ -50,6 +52,10 @@ export function Finance() {
           s.amount,
         ]),
         ...expenses.map((e) => [t("expenses"), e.title, 1, e.amount]),
+        [t("debts_title"), t("debt_collected_month"), report.debt_collected_count, report.debt_collected_total],
+        ...(overview?.debts ?? [])
+          .filter((d) => d.remaining > 0)
+          .map((d) => [t("debt_outstanding"), `${d.member_name} — ${d.title}`, "", d.remaining]),
         [t("products_title"), t("report_revenue"), report.product_sales_count, report.product_sales_total],
         [t("products_title"), t("report_cogs"), "", report.product_cogs_total],
         [t("products_title"), t("report_gross_profit"), "", report.product_profit_total],
@@ -72,11 +78,16 @@ export function Finance() {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([api.report(bounds.from, bounds.to), api.listExpenses(bounds.from, bounds.to)])
-      .then(([r, e]) => {
+    Promise.all([
+      api.report(bounds.from, bounds.to),
+      api.listExpenses(bounds.from, bounds.to),
+      api.debtsOverview(bounds.from, bounds.to),
+    ])
+      .then(([r, e, o]) => {
         if (cancelled) return;
         setReport(r);
         setExpenses(e);
+        setOverview(o);
         setError("");
       })
       .catch((e) => {
@@ -132,7 +143,12 @@ export function Finance() {
             <div className="stat">
               <span className="stat-label">{t("income")}</span>
               <span className="stat-value">{formatToman(report.income_total, lang)}</span>
-              <span className="muted small">{t("sales_count", { n: num(report.sales_count, lang) })}</span>
+              <span className="muted small">
+                {t("sales_count", { n: num(report.sales_count, lang) })}
+                {report.debt_collected_total > 0 && (
+                  <> · {t("debt_collected_inline", { amount: formatToman(report.debt_collected_total, lang) })}</>
+                )}
+              </span>
             </div>
             <div className="stat">
               <span className="stat-label">{t("report_revenue")}</span>
@@ -149,6 +165,18 @@ export function Finance() {
             <div className={`stat ${report.net >= 0 ? "stat-good" : "stat-bad"}`}>
               <span className="stat-label">{t("net_profit")}</span>
               <span className="stat-value">{formatToman(report.net, lang)}</span>
+            </div>
+            <div className={`stat ${(overview?.outstanding_total ?? 0) > 0 ? "stat-bad" : ""}`}>
+              <span className="stat-label">{t("debt_outstanding")}</span>
+              <span className="stat-value">{formatToman(overview?.outstanding_total ?? 0, lang)}</span>
+              {overview && (
+                <span className="muted small">
+                  {t("debt_outstanding_sub", {
+                    debtors: num(overview.debtor_count, lang),
+                    debts: num(overview.outstanding_count, lang),
+                  })}
+                </span>
+              )}
             </div>
           </div>
 
@@ -227,6 +255,12 @@ export function Finance() {
       <OtherIncome
         from={bounds.from}
         to={bounds.to}
+        version={version}
+        onChanged={() => setVersion((v) => v + 1)}
+      />
+
+      <AccountingDebts
+        overview={overview}
         version={version}
         onChanged={() => setVersion((v) => v + 1)}
       />

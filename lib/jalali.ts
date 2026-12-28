@@ -54,6 +54,77 @@ export function gregorianToJalali(gy: number, gm: number, gd: number) {
   return { jy, jm, jd };
 }
 
+/** Converts a Jalali (Persian) date to a Gregorian date. */
+export function jalaliToGregorian(jy: number, jm: number, jd: number) {
+  const jy2 = jy + 1595;
+  let days =
+    -355668 +
+    365 * jy2 +
+    Math.floor(jy2 / 33) * 8 +
+    Math.floor(((jy2 % 33) + 3) / 4) +
+    jd +
+    (jm < 7 ? (jm - 1) * 31 : (jm - 7) * 30 + 186);
+  let gy = 400 * Math.floor(days / 146097);
+  days %= 146097;
+  if (days > 36524) {
+    days -= 1;
+    gy += 100 * Math.floor(days / 36524);
+    days %= 36524;
+    if (days >= 365) days += 1;
+  }
+  gy += 4 * Math.floor(days / 1461);
+  days %= 1461;
+  if (days > 365) {
+    gy += Math.floor((days - 1) / 365);
+    days = (days - 1) % 365;
+  }
+  let gd = days + 1;
+  const leap = (gy % 4 === 0 && gy % 100 !== 0) || gy % 400 === 0;
+  const months = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  let gm = 0;
+  while (gm < 11 && gd > months[gm]) {
+    gd -= months[gm];
+    gm += 1;
+  }
+  return { gy, gm: gm + 1, gd };
+}
+
+/** True when the Jalali year has 30 days in Esfand. */
+export function isJalaliLeap(jy: number): boolean {
+  const { gy, gm, gd } = jalaliToGregorian(jy, 12, 30);
+  const back = gregorianToJalali(gy, gm, gd);
+  return back.jy === jy && back.jm === 12 && back.jd === 30;
+}
+
+export function jalaliDaysInMonth(jy: number, jm: number): number {
+  if (jm <= 6) return 31;
+  if (jm <= 11) return 30;
+  return isJalaliLeap(jy) ? 30 : 29;
+}
+
+/** Parses a Gregorian "YYYY-MM-DD" date into a Jalali date. */
+export function isoToJalali(iso: string) {
+  const [gy, gm, gd] = iso.split("-").map(Number);
+  return gregorianToJalali(gy, gm, gd);
+}
+
+/** Formats a Jalali date as a Gregorian "YYYY-MM-DD" date. */
+export function jalaliToIso(jy: number, jm: number, jd: number): string {
+  const { gy, gm, gd } = jalaliToGregorian(jy, jm, jd);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${gy}-${p(gm)}-${p(gd)}`;
+}
+
+/** Adds Jalali months to a Gregorian "YYYY-MM-DD" date; the day is clamped to the target month. */
+export function addJalaliMonths(iso: string, months: number): string {
+  const { jy, jm, jd } = isoToJalali(iso);
+  const total = jm - 1 + months;
+  const ny = jy + Math.floor(total / 12);
+  const nm = ((total % 12) + 12) % 12 + 1;
+  const nd = Math.min(jd, jalaliDaysInMonth(ny, nm));
+  return jalaliToIso(ny, nm, nd);
+}
+
 /**
  * Formats a "YYYY-MM-DD" date. English shows the Gregorian date; Persian and Kurdish show the
  * Jalali date with their own month names (Persian uses Persian digits, Kurdish uses Latin digits).

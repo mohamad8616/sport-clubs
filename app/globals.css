@@ -238,6 +238,7 @@ h1 { margin: 0; font-size: 1.6rem; }
 }
 .details .error { grid-column: 1 / -1; }
 .details > .full { grid-column: 1 / -1; }
+.details-meta { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 
 .detail-block {
   background: var(--bg);

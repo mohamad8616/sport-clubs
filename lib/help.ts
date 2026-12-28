@@ -36,7 +36,7 @@ export const HELP: Record<Lang, HelpSection[]> = {
     {
       title: "4. Members, phone numbers and receipts",
       paragraphs: [
-        "Press \"Add member\". Only the first name is required. The last name is optional. Phone number is optional; Persian digits (۰۹۱۲...) are converted automatically. Tick \"Guest\" for a visitor who does not need a subscription.",
+        "Press \"Add member\". Only the first name is required. The last name is optional. Phone number is optional; Persian digits (۰۹۱۲...) are converted automatically. Tick \"Guest\" for a visitor who does not need a subscription. A member's phone number is not shown in the members list; open \"Details\" to see it.",
         "Search matches names or phone numbers, and understands both Persian/Arabic letter forms (ي/ی and ك/ک). Your search stays while you switch pages. \"Export CSV\" saves the current list as an Excel-ready UTF-8 file.",
         "For a regular member you can also record a subscription at the same time: choose the plan (public classes, half-VIP or VIP) and the number of months. The total price is shown before you save. After saving (or selling from Details), a printable payment receipt opens; use \"Print receipt\" or reprint any past payment from Subscription history with \"Receipt\".",
         "When you add a member, the member-since date is saved as today. If you record a subscription at the same time, choose \"Paid now\" and set the payment date (Jalali calendar) to the day the money was really received — the subscription starts on that date and the income is counted there, even if you enter it weeks later. Choose \"Unpaid (add to debt)\" to save the subscription as money the member still owes. You can also add a subscription later in Details with its own payment date.",
@@ -151,7 +151,7 @@ export const HELP: Record<Lang, HelpSection[]> = {
     {
       title: "۴. اعضا، شماره تلفن و رسید",
       paragraphs: [
-        "روی «افزودن عضو» بزنید. فقط نام الزامی است و نام خانوادگی اختیاری است. شماره تلفن هم اختیاری است و ارقام فارسی (۰۹۱۲...) خودکار تبدیل می‌شوند. برای مهمانی که اشتراک ماهانه ندارد، گزینه «مهمان» را فعال کنید.",
+        "روی «افزودن عضو» بزنید. فقط نام الزامی است و نام خانوادگی اختیاری است. شماره تلفن هم اختیاری است و ارقام فارسی (۰۹۱۲...) خودکار تبدیل می‌شوند. برای مهمانی که اشتراک ماهانه ندارد، گزینه «مهمان» را فعال کنید. شماره تلفن عضو در فهرست اعضا نمایش داده نمی‌شود؛ برای دیدن آن «جزئیات» را باز کنید.",
         "جستجو بر اساس نام یا شماره تلفن کار می‌کند و شکل‌های عربی و فارسی حروف (ي/ی و ك/ک) را با هم می‌شناسد. متن جستجو هنگام جابه‌جایی بین صفحه‌ها حفظ می‌شود. با «خروجی CSV» فهرست فعلی را در قالب فایل مناسب اکسل ذخیره کنید.",
         "برای عضو عادی می‌توانید همان لحظه اشتراک هم ثبت کنید: طرح (کلاس‌های عمومی، نیمه VIP یا VIP) و تعداد ماه را انتخاب کنید. مبلغ کل پیش از ذخیره نمایش داده می‌شود. پس از ذخیره (یا فروش اشتراک در «جزئیات»)، رسید پرداخت باز می‌شود؛ با «چاپ رسید» آن را چاپ کنید. رسید پرداخت‌های قبلی هم با دکمه «رسید» در سابقه اشتراک‌ها قابل چاپ است.",
         "هنگام افزودن عضو، تاریخ عضویت روی امروز ثبت می‌شود. اگر همان لحظه اشتراک ثبت کنید، گزینه «پرداخت شده» را انتخاب کنید و «تاریخ پرداخت» را با تقویم شمسی روی روزی بگذارید که پول را واقعاً گرفته‌اید — اشتراک از همان تاریخ شروع می‌شود و درآمد در همان تاریخ حساب می‌شود، حتی اگر چند هفته بعد ثبتش کنید. با گزینه «پرداخت نشده (ثبت به‌عنوان بدهی)» اشتراک به‌عنوان بدهی عضو ذخیره می‌شود. بعداً هم می‌توانید در «جزئیات» اشتراک را با تاریخ پرداخت دلخواه ثبت کنید.",
@@ -266,7 +266,7 @@ export const HELP: Record<Lang, HelpSection[]> = {
     {
       title: "٤. ئەندامان، ژمارە تەلەفۆن و وەسڵەکان",
       paragraphs: [
-        "«زیادکردنی ئەندام» دابگرە. تەنها ناوی یەکەم پێویستە. ناوی خێزانی ئارەزوومەندانەیە. ژمارە تەلەفۆن ئارەزوومەندانەیە؛ ژمارە فارسییەکان (۰۹۱۲...) بە شێوەیەکی خۆکار دەگۆڕدرێن. «میوان» نیشان بکە بۆ سەردانکەرێک کە پێویستی بە ئەشتراک نییە.",
+        "«زیادکردنی ئەندام» دابگرە. تەنها ناوی یەکەم پێویستە. ناوی خێزانی ئارەزوومەندانەیە. ژمارە تەلەفۆن ئارەزوومەندانەیە؛ ژمارە فارسییەکان (۰۹۱۲...) بە شێوەیەکی خۆکار دەگۆڕدرێن. «میوان» نیشان بکە بۆ سەردانکەرێک کە پێویستی بە ئەشتراک نییە. ژمارە تەلەفۆنی ئەندام لە لیستی ئەندامان پیشان نادرێت؛ بۆ بینینی «وردەکارییەکان» بکەرەوە.",
         "گەڕان ناو یان ژمارە تەلەفۆن دەگەڕێت و شێوەکانی پیتی فارسی/عەرەبی (ي/ی و ك/ک) دەناسێت. گەڕانەکەت کاتێک لە پەڕەکان دەگۆڕیت دەمێنێتەوە. «هەناردەکردنی CSV» لیستی ئێستا وەک فایلێکی UTF-8 بۆ ئێکسڵ پاشەکەوت دەکات.",
         "بۆ ئەندامێکی ئاسایی دەتوانیت هەمان کات ئەشتراکیش تۆمار بکەیت: پلان (پۆلە گشتییەکان، نیوە VIP یان VIP) و ژمارەی مانگەکان هەڵبژێرە. کۆی نرخ پێش پاشەکەوتکردن پیشان دەدرێت. دوای پاشەکەوتکردن (یان فرۆشتن لە «وردەکارییەکان»)، وەسڵی پارەدانی چاپکراو دەکرێتەوە؛ «چاپکردنی وەسڵ» دابگرە، یان هەر پارەدانێکی پێشووتر لە مێژووی ئەشتراک بە «وەسڵ» دووبارە چاپ بکە.",
         "کاتێک ئەندام زیاد دەکەیت، بەرواری ئەندامبوون بە ئەمڕۆ تۆمار دەکرێت. ئەگەر هەمان کات ئەشتراک تۆمار بکەیت، «پارەدراو» هەڵبژێرە و «بەرواری پارەدان» بە ڕۆژژمێری کۆچی لەسەر ئەو ڕۆژە دابنێ کە پارەکەت بەڕاستی وەرگرتووە — ئەشتراک لەو بەروارە دەست پێدەکات و داهات لەوێ هەژمار دەکرێت، تەنانەت ئەگەر چەند هەفتەیەک دواتر تۆماری بکەیت. بە «پارەنەدراو (وەک قەرز تۆمار بکە)» ئەشتراکەکە وەک قەرزی ئەندام پاشەکەوت دەکرێت. دواتریش دەتوانیت لە «وردەکارییەکان» ئەشتراک بە بەرواری پارەدانی دڵخواز تۆمار بکەیت.",

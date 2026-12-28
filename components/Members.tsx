@@ -212,11 +212,6 @@ export function Members({
               <div className={`list-item ${m.active ? "" : "inactive"}`}>
                 <div>
                   <strong>{fullName(m.first_name, m.last_name)}</strong>{" "}
-                  {m.phone && (
-                    <span className="muted small" dir="ltr">
-                      {" "}· {m.phone}
-                    </span>
-                  )}
                   {m.is_guest && <span className="pill guest">{t("status_guest")}</span>}
                   {m.debt_total > 0 && (
                     <span className="pill debt">{t("debt_badge", { amount: formatToman(m.debt_total, lang) })}</span>
@@ -820,9 +815,16 @@ function MemberDetails({
 
   return (
     <div className="details">
-      <p className="muted small full">
-        {t("member_since")}: {formatDate(member.created_at, lang)}
-      </p>
+      <div className="muted small full details-meta">
+        <span>
+          {t("member_since")}: {formatDate(member.created_at, lang)}
+        </span>
+        {member.phone && (
+          <span dir="ltr">
+            {t("member_phone")}: {member.phone}
+          </span>
+        )}
+      </div>
 
       <div className="detail-block">
         <div className="block-head">

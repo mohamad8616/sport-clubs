@@ -186,6 +186,7 @@ fn dispatch(cmd: &str, args: &Value, state: &AppState) -> Result<Value, String> 
             arg(args, &["months"])?,
             arg(args, &["planKey", "plan_key"])?,
             arg_opt(args, &["paidOn", "paid_on"])?,
+            arg_opt(args, &["endDate", "end_date"])?,
             s,
         )?),
         "list_member_subscriptions" => out(billing::list_member_subscriptions(

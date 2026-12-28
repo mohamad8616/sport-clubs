@@ -65,6 +65,23 @@ pub fn payment_status(conn: &Connection, member_id: i64) -> rusqlite::Result<(St
     Ok((status.to_string(), end))
 }
 
+/// Number of monthly periods (1..=120) needed to cover a subscription that starts on `start`
+/// and ends on `end`: the smallest n for which start + n Jalali months is on or after `end`.
+/// A started month counts as a whole month. Returns None when the dates are invalid, `end` is
+/// not after `start`, or the period is longer than 120 months.
+pub fn billed_months(start: &str, end: &str) -> Option<i64> {
+    if jalali::parse_iso(start).is_none() || jalali::parse_iso(end).is_none() || end <= start {
+        return None;
+    }
+    for n in 1..=120i64 {
+        let limit = jalali::add_months_iso(start, n as i32)?;
+        if limit.as_str() >= end {
+            return Some(n);
+        }
+    }
+    None
+}
+
 /// Sells a subscription of `months` Jalali months, paid on `today`.
 pub fn sell_subscription(
     conn: &Connection,
@@ -91,8 +108,39 @@ pub fn sell_subscription_on(
     today: &str,
     paid_on: &str,
 ) -> Result<String, String> {
-    if !(1..=24).contains(&months) {
-        return Err("err_months".into());
+    sell_subscription_inner(conn, member_id, Some(months), plan_key, user_id, today, paid_on, None)
+}
+
+/// Sells a subscription that ends on a manually chosen date instead of a preset number of
+/// months. The price is the plan's monthly price times the number of months the period covers
+/// (a started month counts as a whole month); that number is stored as `months`.
+pub fn sell_subscription_until(
+    conn: &Connection,
+    member_id: i64,
+    plan_key: &str,
+    user_id: i64,
+    today: &str,
+    paid_on: &str,
+    end_date: &str,
+) -> Result<String, String> {
+    sell_subscription_inner(conn, member_id, None, plan_key, user_id, today, paid_on, Some(end_date))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn sell_subscription_inner(
+    conn: &Connection,
+    member_id: i64,
+    months: Option<i64>,
+    plan_key: &str,
+    user_id: i64,
+    today: &str,
+    paid_on: &str,
+    end_date: Option<&str>,
+) -> Result<String, String> {
+    if let Some(m) = months {
+        if !(1..=24).contains(&m) {
+            return Err("err_months".into());
+        }
     }
     if jalali::parse_iso(paid_on).is_none() {
         return Err("err_expense_date".into());
@@ -127,7 +175,6 @@ pub fn sell_subscription_on(
     if price <= 0 {
         return Err("err_plan_price_not_set".into());
     }
-    let amount = price * months;
 
     let latest_end: Option<String> = conn
         .query_row(
@@ -140,13 +187,28 @@ pub fn sell_subscription_on(
         Some(e) if e.as_str() > paid_on => e,
         _ => paid_on.to_string(),
     };
-    let end = jalali::add_months_iso(&start, months as i32).ok_or_else(|| "err_generic".to_string())?;
+
+    let (billed, end) = match end_date {
+        Some(chosen) => {
+            if jalali::parse_iso(chosen).is_none() || chosen <= start.as_str() {
+                return Err("err_end_date".into());
+            }
+            let billed = billed_months(&start, chosen).ok_or_else(|| "err_end_too_long".to_string())?;
+            (billed, chosen.to_string())
+        }
+        None => {
+            let m = months.unwrap_or(0);
+            let end = jalali::add_months_iso(&start, m as i32).ok_or_else(|| "err_generic".to_string())?;
+            (m, end)
+        }
+    };
+    let amount = price.checked_mul(billed).ok_or_else(|| "err_amount".to_string())?;
 
     conn.execute(
         "INSERT INTO subscriptions
             (member_id, start_date, months, end_date, plan_key, amount, created_at, created_by, paid_on)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
-        params![member_id, start, months, end, plan_key, amount, today, user_id, paid_on],
+        params![member_id, start, billed, end, plan_key, amount, today, user_id, paid_on],
     )
     .map_err(err)?;
     Ok(end)
@@ -244,12 +306,14 @@ pub fn get_member_billing(member_id: i64, state: State<AppState>) -> Result<Bill
 
 /// Sells a subscription. `paid_on` is the day the money was received; when it is not given
 /// (or empty), today is used. A payment may be backdated, e.g. when it is entered weeks later.
+/// When `end_date` is given, the subscription ends on that date instead of `months` months later.
 #[tauri::command]
 pub fn add_subscription(
     member_id: i64,
     months: i64,
     plan_key: String,
     paid_on: Option<String>,
+    end_date: Option<String>,
     state: State<AppState>,
 ) -> Result<String, String> {
     let user = require_user(&state)?;
@@ -261,7 +325,10 @@ pub fn add_subscription(
         Some(p) if !p.trim().is_empty() => p.trim().to_string(),
         _ => today.clone(),
     };
-    sell_subscription_on(&conn, member_id, months, &plan_key, user.id, &today, &paid)
+    match end_date.map(|e| e.trim().to_string()).filter(|e| !e.is_empty()) {
+        Some(end) => sell_subscription_until(&conn, member_id, &plan_key, user.id, &today, &paid, &end),
+        None => sell_subscription_on(&conn, member_id, months, &plan_key, user.id, &today, &paid),
+    }
 }
 
 #[tauri::command]
@@ -458,5 +525,96 @@ mod tests {
             .unwrap();
         assert_eq!(start, first_end);
         assert_eq!(paid_on, "2026-05-10");
+    }
+
+    #[test]
+    fn billed_months_counts_any_started_month_as_a_whole_month() {
+        // 2026-12-29 is 8 Dey 1405; +1 Jalali month is 8 Bahman (2027-01-28), +2 is 8 Esfand (2027-02-27).
+        assert_eq!(billed_months("2026-12-29", "2027-01-20"), Some(1)); // 30 Dey: same month
+        assert_eq!(billed_months("2026-12-29", "2027-01-28"), Some(1)); // exactly one month
+        assert_eq!(billed_months("2026-12-29", "2027-01-29"), Some(2)); // one day past one month
+        assert_eq!(billed_months("2026-12-29", "2027-02-27"), Some(2)); // exactly two months
+        assert_eq!(billed_months("2026-12-29", "2027-02-28"), Some(3));
+        assert_eq!(billed_months("2026-12-29", "2026-12-29"), None);
+        assert_eq!(billed_months("2026-12-29", "2026-12-20"), None);
+        assert_eq!(billed_months("2026-12-29", "2026-02-30"), None);
+        assert_eq!(billed_months("2026-12-29", "2040-01-01"), None); // more than 10 years
+    }
+
+    #[test]
+    fn a_manual_end_date_is_stored_and_priced_by_the_months_it_covers() {
+        let c = setup();
+        // Paid on 2026-12-29 (8 Dey 1405), ends 2027-01-20 (30 Dey 1405): 22 days -> billed as 1 month.
+        let end = sell_subscription_until(&c, 1, "public", 1, "2026-12-29", "2026-12-29", "2027-01-20").unwrap();
+        assert_eq!(end, "2027-01-20");
+        let (start, months, amount, plan): (String, i64, i64, String) = c
+            .query_row("SELECT start_date, months, amount, plan_key FROM subscriptions WHERE id = 1", [], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+            })
+            .unwrap();
+        assert_eq!((start.as_str(), months, amount, plan.as_str()), ("2026-12-29", 1, 2_000_000, "public"));
+
+        // Another member: 2026-12-29 -> 2027-02-27 is exactly two months (8 Esfand 1405).
+        c.execute_batch(
+            "INSERT INTO members (first_name, last_name, is_guest) VALUES ('Sara', 'A', 0);
+             UPDATE plans SET price_toman = 5000000 WHERE key = 'vip';",
+        )
+        .unwrap();
+        let end = sell_subscription_until(&c, 3, "vip", 1, "2026-12-29", "2026-12-29", "2027-02-27").unwrap();
+        assert_eq!(end, "2027-02-27");
+        let (months, amount): (i64, i64) = c
+            .query_row("SELECT months, amount FROM subscriptions WHERE member_id = 3", [], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .unwrap();
+        assert_eq!((months, amount), (2, 10_000_000));
+        let stored_end: String = c
+            .query_row("SELECT end_date FROM subscriptions WHERE member_id = 3", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(stored_end, "2027-02-27");
+    }
+
+    #[test]
+    fn manual_end_date_validation_and_chaining() {
+        let c = setup();
+        let t = "2026-12-29";
+        assert_eq!(sell_subscription_until(&c, 1, "public", 1, t, t, t).unwrap_err(), "err_end_date");
+        assert_eq!(
+            sell_subscription_until(&c, 1, "public", 1, t, t, "2026-12-01").unwrap_err(),
+            "err_end_date"
+        );
+        assert_eq!(
+            sell_subscription_until(&c, 1, "public", 1, t, t, "2026-02-30").unwrap_err(),
+            "err_end_date"
+        );
+        assert_eq!(
+            sell_subscription_until(&c, 1, "public", 1, t, t, "2040-01-01").unwrap_err(),
+            "err_end_too_long"
+        );
+        assert_eq!(
+            sell_subscription_until(&c, 2, "public", 1, t, t, "2027-01-20").unwrap_err(),
+            "err_guest_no_subscription"
+        );
+        assert_eq!(
+            sell_subscription_until(&c, 1, "vip", 1, t, t, "2027-01-20").unwrap_err(),
+            "err_plan_price_not_set"
+        );
+
+        // A running subscription keeps its end date: the new one starts there and must end later.
+        let first_end = sell_subscription_until(&c, 1, "public", 1, t, t, "2027-01-20").unwrap();
+        assert_eq!(
+            sell_subscription_until(&c, 1, "public", 1, "2027-01-10", "2027-01-10", &first_end).unwrap_err(),
+            "err_end_date"
+        );
+        let end = sell_subscription_until(&c, 1, "public", 1, "2027-01-10", "2027-01-10", "2027-03-01").unwrap();
+        let (start, months): (String, i64) = c
+            .query_row("SELECT start_date, months FROM subscriptions WHERE id = 2", [], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .unwrap();
+        assert_eq!(start, first_end);
+        assert_eq!(end, "2027-03-01");
+        // 2027-01-20 -> 2027-02-19 is one month, -> 2027-03-20 is two months, so 2027-03-01 costs 2.
+        assert_eq!(months, 2);
     }
 }

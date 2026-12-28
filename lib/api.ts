@@ -487,9 +487,19 @@ export const api = {
 
   getMemberBilling: (memberId: number) =>
     invoke<Billing>("get_member_billing", { memberId }),
-  /** `paidOn` is the date the money was received ("YYYY-MM-DD"); today when omitted. */
-  addSubscription: (memberId: number, months: number, planKey: string, paidOn?: string) =>
-    invoke<string>("add_subscription", { memberId, months, planKey, paidOn: paidOn ?? null }),
+  /**
+   * `paidOn` is the date the money was received ("YYYY-MM-DD"); today when omitted.
+   * When `endDate` is given, the subscription ends on that date instead of `months` months later
+   * (the price is the plan price times the number of months the period covers).
+   */
+  addSubscription: (memberId: number, months: number, planKey: string, paidOn?: string, endDate?: string) =>
+    invoke<string>("add_subscription", {
+      memberId,
+      months,
+      planKey,
+      paidOn: paidOn ?? null,
+      endDate: endDate ?? null,
+    }),
   listMemberSubscriptions: (memberId: number) =>
     invoke<SubscriptionRow[]>("list_member_subscriptions", { memberId }),
   voidSubscription: (id: number) => invoke<void>("void_subscription", { id }),

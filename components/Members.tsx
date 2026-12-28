@@ -5,7 +5,7 @@ import { api, Billing, ClassInfo, Member, Plan, SubscriptionRow } from "@/lib/ap
 import { saveCsvFile } from "@/lib/csv";
 import { useConfirm } from "@/lib/confirm";
 import { useI18n } from "@/lib/i18n";
-import { addJalaliMonths, formatDate, toEnglishDigits, toPersianDigits } from "@/lib/jalali";
+import { addDaysIso, addJalaliMonths, billedMonths, formatDate, toEnglishDigits, toPersianDigits } from "@/lib/jalali";
 import { formatToman } from "@/lib/money";
 import { fullName } from "@/lib/names";
 import { toIso } from "@/lib/period";
@@ -19,6 +19,57 @@ import { JalaliDatePicker } from "./JalaliDatePicker";
 import { MemberDebts } from "./Debts";
 
 const SEARCH_KEY = "gym:members-search";
+/** Value of the duration dropdown that switches to a manually chosen end date. */
+const MANUAL_END = "manual";
+
+/**
+ * Subscription duration: a preset number of months (1–24) or a manually chosen end date.
+ * The end date always reflects the result (start + months); changing it switches to manual mode,
+ * and the price follows the number of months the chosen period covers.
+ */
+function useSubscriptionDuration(startIso: string, allowManual: boolean) {
+  const [value, setValue] = useState("1");
+  const [manualEnd, setManualEnd] = useState("");
+  const manual = allowManual && value === MANUAL_END;
+  const months = value === MANUAL_END ? 1 : Number(value);
+  const computedEnd = addJalaliMonths(startIso, months);
+
+  // If the start moves past the chosen end date (payment date changed, or a running subscription
+  // ends later), fall back to one month from the new start.
+  useEffect(() => {
+    if (manual && (!manualEnd || manualEnd <= startIso)) {
+      setManualEnd(addJalaliMonths(startIso, 1));
+    }
+  }, [manual, manualEnd, startIso]);
+
+  const endDate = manual && manualEnd > startIso ? manualEnd : computedEnd;
+  const billed = manual ? billedMonths(startIso, endDate) ?? 1 : months;
+
+  function chooseValue(v: string) {
+    if (v === MANUAL_END && value !== MANUAL_END) {
+      // Start manual mode from the end date that is currently shown.
+      setManualEnd(addJalaliMonths(startIso, Number(value)));
+    }
+    setValue(v);
+  }
+
+  function chooseEndDate(iso: string) {
+    if (iso === endDate) return;
+    setValue(MANUAL_END);
+    setManualEnd(iso);
+  }
+
+  return {
+    value,
+    setValue: chooseValue,
+    manual,
+    months,
+    billed,
+    endDate,
+    setManualEnd,
+    setEndDate: chooseEndDate,
+  };
+}
 
 export function Members({
   martialArts,
@@ -239,10 +290,12 @@ function MemberForm({
   // "none" = no subscription now, "paid" = paid subscription, "debt" = unpaid (recorded as debt).
   const [subMode, setSubMode] = useState<"none" | "paid" | "debt">("none");
   const [planKey, setPlanKey] = useState("public");
-  const [months, setMonths] = useState(1);
   // The payment date (or debt date) can be chosen by hand, e.g. when a payment is entered late.
   const [paidOn, setPaidOn] = useState(() => toIso(new Date()));
   const [debtOn, setDebtOn] = useState(() => toIso(new Date()));
+  // Duration: 1–24 months by default, or a manually chosen end date for paid subscriptions.
+  const duration = useSubscriptionDuration(paidOn, subMode === "paid");
+  const { months, endDate: paidEnd, billed, manual } = duration;
 
   // Set once the member has been created, so a retry never creates a second one.
   const [createdId, setCreatedId] = useState<number | null>(null);
@@ -261,7 +314,7 @@ function MemberForm({
 
   const today = toIso(new Date());
   const plan = plans.find((p) => p.key === planKey);
-  const priceTotal = plan ? plan.price_toman * months : 0;
+  const priceTotal = plan ? plan.price_toman * billed : 0;
   const showSubscription = isNew && !guest;
   const showClass = isNew && martialArts && manager;
   const created = createdId !== null;
@@ -306,7 +359,7 @@ function MemberForm({
         await api.setMemberClass(id, Number(classId));
       }
       if (showSubscription && subMode === "paid" && !subDone) {
-        await api.addSubscription(id, months, planKey, paidOn);
+        await api.addSubscription(id, billed, planKey, paidOn, manual ? paidEnd : undefined);
         setSubDone(true);
         const latest = (await api.listMemberSubscriptions(id))[0];
         if (latest) {
@@ -441,7 +494,11 @@ function MemberForm({
                 type="button"
                 className={`chip ${subMode === mode ? "on" : ""}`}
                 disabled={created}
-                onClick={() => setSubMode(mode)}
+                onClick={() => {
+                  setSubMode(mode);
+                  // A manual end date only applies to paid subscriptions; debts use whole months.
+                  if (mode !== "paid" && duration.value === MANUAL_END) duration.setValue("1");
+                }}
               >
                 {t(mode === "none" ? "sub_none" : mode === "paid" ? "sub_paid" : "sub_unpaid")}
               </button>
@@ -464,14 +521,17 @@ function MemberForm({
                 <label htmlFor="member-months">{t("months")}</label>
                 <Select
                   id="member-months"
-                  value={String(months)}
+                  value={duration.value}
                   ariaLabel={t("months")}
                   disabled={created}
-                  onChange={(v) => setMonths(Number(v))}
-                  options={Array.from({ length: 24 }, (_, i) => ({
-                    value: String(i + 1),
-                    label: t("month_option", { n: num(i + 1) }),
-                  }))}
+                  onChange={duration.setValue}
+                  options={[
+                    ...Array.from({ length: 24 }, (_, i) => ({
+                      value: String(i + 1),
+                      label: t("month_option", { n: num(i + 1) }),
+                    })),
+                    ...(subMode === "paid" ? [{ value: MANUAL_END, label: t("sub_manual_end") }] : []),
+                  ]}
                 />
               </div>
               <div className="field wide">
@@ -479,25 +539,42 @@ function MemberForm({
                 <div className="duration-chip">
                   {priceTotal > 0 ? formatToman(priceTotal, lang) : t("price_not_set")}
                 </div>
+                {manual && priceTotal > 0 && (
+                  <span className="muted small">{t("sub_billed_months", { n: num(billed) })}</span>
+                )}
               </div>
               {subMode === "paid" ? (
-                <div className="field wide">
-                  <label htmlFor="member-paid-on">{t("payment_date")}</label>
-                  <JalaliDatePicker
-                    id="member-paid-on"
-                    value={paidOn}
-                    max={today}
-                    disabled={created}
-                    onChange={setPaidOn}
-                  />
-                  <span className="muted small">{t("payment_date_hint")}</span>
-                  <span className="muted small">
-                    {t("sub_preview", {
-                      start: formatDate(paidOn, lang),
-                      end: formatDate(addJalaliMonths(paidOn, months), lang),
-                    })}
-                  </span>
-                </div>
+                <>
+                  <div className="field wide">
+                    <label htmlFor="member-paid-on">{t("payment_date")}</label>
+                    <JalaliDatePicker
+                      id="member-paid-on"
+                      value={paidOn}
+                      max={today}
+                      disabled={created}
+                      onChange={setPaidOn}
+                    />
+                    <span className="muted small">{t("payment_date_hint")}</span>
+                  </div>
+                  <div className="field wide">
+                    <label htmlFor="member-end-on">{t("end_date")}</label>
+                    <JalaliDatePicker
+                      id="member-end-on"
+                      value={paidEnd}
+                      min={addDaysIso(paidOn, 1)}
+                      max={addJalaliMonths(paidOn, 120)}
+                      disabled={created}
+                      onChange={duration.setEndDate}
+                    />
+                    {manual && <span className="muted small">{t("end_date_hint")}</span>}
+                    <span className="muted small">
+                      {t("sub_preview", {
+                        start: formatDate(paidOn, lang),
+                        end: formatDate(paidEnd, lang),
+                      })}
+                    </span>
+                  </div>
+                </>
               ) : (
                 <div className="field wide">
                   <label htmlFor="member-debt-on">{t("debt_date")}</label>
@@ -659,9 +736,13 @@ function MemberDetails({
   const [classes, setClasses] = useState<ClassInfo[]>([]);
   const [plans, setPlans] = useState<Plan[]>([]);
   const [planKey, setPlanKey] = useState("public");
-  const [months, setMonths] = useState(1);
   // The day the money was received; defaults to today but can be chosen by hand.
   const [paidOn, setPaidOn] = useState(today);
+  // A new subscription starts when the current one ends, or on the payment date if none is running.
+  const startPreview = billing?.end_date && billing.end_date > paidOn ? billing.end_date : paidOn;
+  // Duration: 1–24 months by default, or a manually chosen end date.
+  const duration = useSubscriptionDuration(startPreview, true);
+  const { months, endDate: endPreview, billed, manual } = duration;
   const [classId, setClassId] = useState<string>("");
   const [historyVersion, setHistoryVersion] = useState(0);
   const [debtVersion, setDebtVersion] = useState(0);
@@ -691,7 +772,7 @@ function MemberDetails({
     if (busy) return;
     setBusy(true);
     try {
-      await api.addSubscription(member.id, months, planKey, paidOn);
+      await api.addSubscription(member.id, billed, planKey, paidOn, manual ? endPreview : undefined);
       toast.success(t("toast_subscription_added"));
       const latest = (await api.listMemberSubscriptions(member.id))[0];
       if (latest) {
@@ -708,6 +789,8 @@ function MemberDetails({
         });
       }
       setPaidOn(toIso(new Date()));
+      duration.setValue("1");
+      duration.setManualEnd("");
       await load();
       setHistoryVersion((v) => v + 1);
     } catch (err) {
@@ -733,10 +816,7 @@ function MemberDetails({
 
   const num = (n: number) => (lang === "fa" ? toPersianDigits(n) : String(n));
   const plan = plans.find((p) => p.key === planKey);
-  const priceTotal = plan ? plan.price_toman * months : 0;
-  // A new subscription starts when the current one ends, or on the payment date if none is running.
-  const startPreview = billing?.end_date && billing.end_date > paidOn ? billing.end_date : paidOn;
-  const endPreview = addJalaliMonths(startPreview, months);
+  const priceTotal = plan ? plan.price_toman * billed : 0;
 
   return (
     <div className="details">
@@ -769,12 +849,15 @@ function MemberDetails({
                 />
                 <Select
                   ariaLabel={t("months")}
-                  value={String(months)}
-                  onChange={(v) => setMonths(Number(v))}
-                  options={Array.from({ length: 24 }, (_, i) => ({
-                    value: String(i + 1),
-                    label: t("month_option", { n: num(i + 1) }),
-                  }))}
+                  value={duration.value}
+                  onChange={duration.setValue}
+                  options={[
+                    ...Array.from({ length: 24 }, (_, i) => ({
+                      value: String(i + 1),
+                      label: t("month_option", { n: num(i + 1) }),
+                    })),
+                    { value: MANUAL_END, label: t("sub_manual_end") },
+                  ]}
                 />
               </div>
               <div className="field">
@@ -787,6 +870,17 @@ function MemberDetails({
                 />
                 <span className="muted small">{t("payment_date_hint")}</span>
               </div>
+              <div className="field">
+                <label htmlFor={`sub-end-on-${member.id}`}>{t("end_date")}</label>
+                <JalaliDatePicker
+                  id={`sub-end-on-${member.id}`}
+                  value={endPreview}
+                  min={addDaysIso(startPreview, 1)}
+                  max={addJalaliMonths(startPreview, 120)}
+                  onChange={duration.setEndDate}
+                />
+                {manual && <span className="muted small">{t("end_date_hint")}</span>}
+              </div>
               <span className="muted small">
                 {t("sub_preview", {
                   start: formatDate(startPreview, lang),
@@ -796,6 +890,7 @@ function MemberDetails({
               <div className="row">
                 <span className="muted small">
                   {priceTotal > 0 ? formatToman(priceTotal, lang) : t("price_not_set")}
+                  {manual && priceTotal > 0 && <> · {t("sub_billed_months", { n: num(billed) })}</>}
                 </span>
                 <button type="submit" className="btn btn-primary" disabled={busy}>
                   {t("add_subscription")}

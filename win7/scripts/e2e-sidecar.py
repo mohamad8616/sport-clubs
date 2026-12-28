@@ -230,6 +230,28 @@ def main():
         call_err("err_date_future", "add_subscription", memberId=s4, months=1, planKey=plan_key, paidOn=tomorrow)
         call_err("err_expense_date", "add_subscription", memberId=s4, months=1, planKey=plan_key, paidOn="2026-02-30")
 
+        # ---- manual end date on subscriptions ----
+        # The subscription ends on the chosen date and is priced by the months it covers
+        # (a started month counts as a whole month): 40 days always covers 2 months.
+        s5 = call("create_member", input={"first_name": "Custom", "last_name": "End", "is_guest": False, "phone": ""})
+        past_date = datetime.date.fromisoformat(past)
+        end_iso = (past_date + datetime.timedelta(days=40)).isoformat()
+        call("add_subscription", memberId=s5, months=1, planKey=plan_key, paidOn=past, endDate=end_iso)
+        s5_sub = call("list_member_subscriptions", memberId=s5)[0]
+        assert s5_sub["start_date"] == past and s5_sub["end_date"] == end_iso, s5_sub
+        assert s5_sub["months"] == 2 and s5_sub["amount"] == 500000, s5_sub
+        assert s5_sub["sold_on"] == past, s5_sub
+        call_err("err_end_date", "add_subscription", memberId=s5, months=1, planKey=plan_key, paidOn=past, endDate=past)
+        call_err(
+            "err_end_date", "add_subscription", memberId=s5, months=1, planKey=plan_key, paidOn=past,
+            endDate=(past_date - datetime.timedelta(days=1)).isoformat(),
+        )
+        call_err("err_end_date", "add_subscription", memberId=s5, months=1, planKey=plan_key, paidOn=past, endDate="2026-02-30")
+        call_err(
+            "err_end_too_long", "add_subscription", memberId=s5, months=1, planKey=plan_key, paidOn=past,
+            endDate=(past_date + datetime.timedelta(days=4200)).isoformat(),
+        )
+
         # ---- debts ----
         d1 = call("add_debt", input={
             "member_id": m1, "title": "2 months unpaid", "amount": 500000, "incurred_on": past,

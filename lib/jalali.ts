@@ -125,6 +125,27 @@ export function addJalaliMonths(iso: string, months: number): string {
   return jalaliToIso(ny, nm, nd);
 }
 
+/** Moves a Gregorian "YYYY-MM-DD" date by a number of calendar days. */
+export function addDaysIso(iso: string, days: number): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  const dt = new Date(y, m - 1, d + days);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${dt.getFullYear()}-${p(dt.getMonth() + 1)}-${p(dt.getDate())}`;
+}
+
+/**
+ * Number of monthly periods (1..=120) needed to cover a subscription from `start` to `end`:
+ * the smallest n for which start + n Jalali months is on or after `end` (a started month counts
+ * as a whole month). Returns null when `end` is not after `start` or the period exceeds 10 years.
+ */
+export function billedMonths(startIso: string, endIso: string): number | null {
+  if (!startIso || !endIso || endIso <= startIso) return null;
+  for (let n = 1; n <= 120; n++) {
+    if (addJalaliMonths(startIso, n) >= endIso) return n;
+  }
+  return null;
+}
+
 /**
  * Formats a "YYYY-MM-DD" date. English shows the Gregorian date; Persian and Kurdish show the
  * Jalali date with their own month names (Persian uses Persian digits, Kurdish uses Latin digits).

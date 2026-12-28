@@ -56,6 +56,7 @@ export const HELP: Record<Lang, HelpSection[]> = {
       title: "6. Subscriptions",
       paragraphs: [
         "A subscription lasts a number of Jalali months. If the member still has time left, the new subscription starts when the current one ends, so no days are lost.",
+        "The duration defaults to 1 month and can be set to 1–24 months. To end the subscription on another date, change the End date field (or choose \"Manual end date…\" in the duration list): the subscription ends on that date, and the price is the monthly price times the number of months the period covers — a started month counts as a whole month.",
         "Every subscription keeps its own payment date: the receipt shows it, and the Accounting report counts the income in the month of that date — not the day you typed it in.",
         "Only the manager can void a subscription, and only the most recent one. A voided subscription no longer counts as paid or as income, but stays in the history.",
       ],
@@ -170,6 +171,7 @@ export const HELP: Record<Lang, HelpSection[]> = {
       title: "۶. اشتراک‌ها",
       paragraphs: [
         "اشتراک به تعداد ماه شمسی است. اگر عضو هنوز زمان دارد، اشتراک جدید از پایان اشتراک فعلی شروع می‌شود تا روزی از دست نرود.",
+        "مدت اشتراک به‌طور پیش‌فرض ۱ ماه است و می‌توانید ۱ تا ۲۴ ماه انتخاب کنید. برای پایان در تاریخی دیگر، «تاریخ پایان» را عوض کنید (یا در فهرست مدت «تاریخ پایان دلخواه…» را انتخاب کنید): اشتراک در همان تاریخ تمام می‌شود و مبلغ برابر قیمت ماهانه ضرب در تعداد ماه‌هایی است که این مدت را پوشش می‌دهد — ماه شروع‌شده یک ماه کامل حساب می‌شود.",
         "هر اشتراک تاریخ پرداخت خودش را دارد؛ رسید همان تاریخ را نشان می‌دهد و گزارش حسابداری درآمد را در ماهِ همان تاریخ حساب می‌کند، نه روزی که ثبت شده است.",
         "فقط مدیر می‌تواند یک اشتراک را باطل کند، و فقط آخرین اشتراک را. اشتراک باطل‌شده دیگر پرداخت‌شده یا درآمد حساب نمی‌شود، ولی در سابقه می‌ماند.",
       ],
@@ -284,6 +286,7 @@ export const HELP: Record<Lang, HelpSection[]> = {
       title: "٦. ئەشتراکەکان",
       paragraphs: [
         "ئەشتراک بۆ ماوەی چەند مانگێکی کۆچییە. ئەگەر ئەندام هێشتا کاتێکی ماوە، ئەشتراکی نوێ کاتێک ئەشتراکی ئێستا کۆتایی دێت دەست پێدەکات، بۆ ئەوەی هیچ ڕۆژێک لەدەست نەچێت.",
+        "ماوەکە بە شێوەی بنەڕەتی ١ مانگە و دەتوانیت ١ تا ٢٤ مانگ هەڵبژێریت. بۆ کۆتاییهاتن لە بەروارێکی تر، «بەرواری کۆتایی» بگۆڕە (یان لە لیستی ماوە «بەرواری کۆتایی دڵخواز…» هەڵبژێرە): ئەشتراک لەو بەروارە کۆتایی دێت و نرخ یەکسانە بە نرخی مانگانە لێکدراو لە ژمارەی ئەو مانگانەی کە ئەم ماوەیە دەیانگرێتەوە — مانگی دەستپێکراو وەک مانگێکی تەواو هەژمار دەکرێت.",
         "هەر ئەشتراکێک بەرواری پارەدانی خۆی هەیە؛ وەسڵەکە ئەو بەروارە نیشان دەدات و ڕاپۆرتی ژمێریاریش داهات لە مانگی ئەو بەروارە هەژمار دەکات، نەک ڕۆژی تۆمارکردنەکەی.",
         "تەنها بەڕێوەبەر دەتوانێت ئەشتراک هەڵبوەشێنێتەوە، و تەنها دوایین ئەشتراک. ئەشتراکی هەڵوەشێنراوەتەوە دیگر وەک پارەدراو یان داهات هەژمار ناکرێت، بەڵام لە مێژوودا دەمێنێتەوە.",
       ],

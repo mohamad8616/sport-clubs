@@ -610,5 +610,11 @@
   "err_debt_overpay": "The payment is more than what is left on this debt.",
   "err_debt_has_payments": "Void the payments on this debt first.",
   "err_payment_not_found": "Payment not found.",
-  "err_payment_already_voided": "This payment is already voided."
+  "err_payment_already_voided": "This payment is already voided.",
+  "sub_manual_end": "Manual end date…",
+  "end_date": "End date",
+  "end_date_hint": "The subscription ends on this date. The price is calculated for the months it covers (a started month counts as a whole month).",
+  "sub_billed_months": "billed as {n} month(s)",
+  "err_end_date": "The end date must be after the start date.",
+  "err_end_too_long": "The end date cannot be more than 10 years after the start date."
 }

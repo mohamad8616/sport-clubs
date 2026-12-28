@@ -198,6 +198,7 @@ def main():
         call("set_member_active", id=m2, active=False)
         call("set_member_active", id=m2, active=True)
         call("set_member_class", member_id=m1, class_id=cid)
+        assert [m for m in call("list_members", search="") if m["id"] == m1][0]["class_id"] == cid
         roster = call("class_roster", class_id=cid)
         assert isinstance(roster, list)
         call("set_member_class", member_id=m1, class_id=None)
@@ -208,6 +209,9 @@ def main():
         assert len(subs) >= 1
         bill = call("get_member_billing", memberId=m1)
         assert bill is not None
+        m1_row = [m for m in call("list_members", search="") if m["id"] == m1][0]
+        assert m1_row["payment_status"] == "paid" and m1_row["end_date"] is not None, m1_row
+        assert m1_row["class_id"] is None, m1_row
         call("update_member", id=m2, input={
             "first_name": "Ali", "last_name": "Rezaei", "is_guest": False, "phone": "",
         })
@@ -227,6 +231,8 @@ def main():
         s4_sub = call("list_member_subscriptions", memberId=s4)[0]
         assert s4_sub["sold_on"] == past and s4_sub["start_date"] == past, s4_sub
         assert s4_sub["recorded_on"] == today, s4_sub
+        s4_row = [m for m in call("list_members", search="") if m["id"] == s4][0]
+        assert s4_row["payment_status"] == "unpaid" and s4_row["end_date"] == s4_sub["end_date"], s4_row
         call_err("err_date_future", "add_subscription", memberId=s4, months=1, planKey=plan_key, paidOn=tomorrow)
         call_err("err_expense_date", "add_subscription", memberId=s4, months=1, planKey=plan_key, paidOn="2026-02-30")
 

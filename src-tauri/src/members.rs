@@ -1,4 +1,4 @@
-use rusqlite::{params, OptionalExtension};
+use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
@@ -18,6 +18,12 @@ pub struct Member {
     pub created_at: String,
     /// Money this member still owes (open debts).
     pub debt_total: i64,
+    /// "guest" | "paid" | "ending" | "unpaid" (the same rule as the payment pill).
+    pub payment_status: String,
+    /// End date of the latest subscription, if any.
+    pub end_date: Option<String>,
+    /// The class the member is assigned to, if any.
+    pub class_id: Option<i64>,
 }
 
 #[derive(Deserialize)]
@@ -130,10 +136,15 @@ fn clean_name(input: &MemberInput) -> Result<(String, String), String> {
 pub fn list_members(search: Option<String>, state: State<AppState>) -> Result<Vec<Member>, String> {
     require_user(&state)?;
     let conn = state.db.lock().map_err(err)?;
-    let raw = search.unwrap_or_default();
-    let norm = normalize_search(&raw);
+    list_members_inner(&conn, &search.unwrap_or_default())
+}
+
+/// Lists members matching the search text, together with what the Members screen needs to
+/// show and sort them: payment status, latest end date, assigned class and open debt total.
+fn list_members_inner(conn: &Connection, raw: &str) -> Result<Vec<Member>, String> {
+    let norm = normalize_search(raw);
     let pattern = format!("%{norm}%");
-    let digits_q: String = ascii_digits(&raw).chars().filter(|c| c.is_ascii_digit()).collect();
+    let digits_q: String = ascii_digits(raw).chars().filter(|c| c.is_ascii_digit()).collect();
     let phone_pattern = format!("%{digits_q}%");
 
     let mut stmt = conn
@@ -146,8 +157,15 @@ pub fn list_members(search: Option<String>, state: State<AppState>) -> Result<Ve
                     COALESCE((SELECT SUM(d.amount - COALESCE(
                                 (SELECT SUM(p.amount) FROM debt_payments p
                                  WHERE p.debt_id = d.id AND p.voided_at IS NULL), 0))
-                              FROM debts d WHERE d.member_id = m.id AND d.voided_at IS NULL), 0)
+                              FROM debts d WHERE d.member_id = m.id AND d.voided_at IS NULL), 0),
+                    x.end_date,
+                    julianday(x.end_date) - julianday(date('now', 'localtime')),
+                    mc.class_id
              FROM members m
+             LEFT JOIN (SELECT member_id, MAX(end_date) AS end_date
+                        FROM subscriptions WHERE voided_at IS NULL GROUP BY member_id) x
+               ON x.member_id = m.id
+             LEFT JOIN member_classes mc ON mc.member_id = m.id
              WHERE REPLACE(REPLACE(m.first_name, 'ي', 'ی'), 'ك', 'ک') LIKE ?1
                 OR REPLACE(REPLACE(m.last_name, 'ي', 'ی'), 'ك', 'ک') LIKE ?1
                 OR REPLACE(REPLACE(m.first_name || ' ' || m.last_name, 'ي', 'ی'), 'ك', 'ک') LIKE ?1
@@ -158,16 +176,32 @@ pub fn list_members(search: Option<String>, state: State<AppState>) -> Result<Ve
 
     let rows = stmt
         .query_map(params![pattern, digits_q, phone_pattern], |r| {
+            let is_guest = r.get::<_, i64>(5)? == 1;
+            let end_date: Option<String> = r.get(9)?;
+            let days_left: Option<f64> = r.get(10)?;
+            let payment_status = if is_guest {
+                "guest"
+            } else {
+                match days_left {
+                    Some(d) if d > 7.0 => "paid",
+                    Some(d) if d > 0.0 => "ending",
+                    _ => "unpaid",
+                }
+            }
+            .to_string();
             Ok(Member {
                 id: r.get(0)?,
                 first_name: r.get(1)?,
                 last_name: r.get(2)?,
                 phone: r.get(3)?,
                 active: r.get::<_, i64>(4)? == 1,
-                is_guest: r.get::<_, i64>(5)? == 1,
+                is_guest,
                 checked_in_today: r.get::<_, i64>(6)? == 1,
                 created_at: r.get(7)?,
                 debt_total: r.get(8)?,
+                payment_status,
+                end_date,
+                class_id: r.get(11)?,
             })
         })
         .map_err(err)?;
@@ -432,5 +466,50 @@ mod tests {
         assert_eq!(normalize_search("  كاريم   يوسف "), "کاریم یوسف");
         assert_eq!(normalize_search("يحيي"), "یحیی");
         assert_eq!(ascii_digits("۰۹۱۲"), "0912");
+    }
+
+    #[test]
+    fn list_members_includes_payment_status_class_and_debt() {
+        let c = Connection::open_in_memory().unwrap();
+        crate::db::init(&c).unwrap();
+        c.execute_batch(
+            "INSERT INTO members (id, first_name, last_name, is_guest) VALUES
+                (1, 'Paid', 'P', 0), (2, 'Ending', 'E', 0), (3, 'Unpaid', 'U', 0), (4, 'Guest', 'G', 1);
+             INSERT INTO classes (id, name, weekday, start_time, duration_minutes)
+                VALUES (1, 'Karate', 1, '18:00', 60);
+             INSERT INTO member_classes (member_id, class_id) VALUES (1, 1);
+             INSERT INTO subscriptions (member_id, start_date, months, end_date, plan_key, amount, paid_on) VALUES
+                (1, date('now','localtime','-40 days'), 2, date('now','localtime','+20 days'), 'public', 4000000, date('now','localtime','-40 days')),
+                (2, date('now','localtime','-30 days'), 1, date('now','localtime','+3 days'),  'public', 2000000, date('now','localtime','-30 days')),
+                (3, date('now','localtime','-40 days'), 1, date('now','localtime','-10 days'), 'public', 2000000, date('now','localtime','-40 days'));
+             INSERT INTO debts (member_id, title, amount, incurred_on)
+                VALUES (3, 'Unpaid', 500000, date('now','localtime'));",
+        )
+        .unwrap();
+
+        let rows = list_members_inner(&c, "").unwrap();
+        let find = |name: &str| rows.iter().find(|m| m.first_name == name).unwrap();
+
+        let paid = find("Paid");
+        assert_eq!(paid.payment_status, "paid");
+        assert_eq!(paid.class_id, Some(1));
+        assert!(paid.end_date.is_some());
+        assert_eq!(paid.debt_total, 0);
+
+        assert_eq!(find("Ending").payment_status, "ending");
+        let unpaid = find("Unpaid");
+        assert_eq!(unpaid.payment_status, "unpaid");
+        assert_eq!(unpaid.debt_total, 500000);
+        assert_eq!(unpaid.class_id, None);
+
+        let guest = find("Guest");
+        assert_eq!(guest.payment_status, "guest");
+        assert_eq!(guest.class_id, None);
+        assert_eq!(guest.end_date, None);
+
+        // Searching still works and keeps the extra fields.
+        let found = list_members_inner(&c, "unp").unwrap();
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].payment_status, "unpaid");
     }
 }

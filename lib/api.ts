@@ -43,6 +43,12 @@ export interface Member {
   created_at: string;
   /** Money this member still owes (open debts). */
   debt_total: number;
+  /** Payment status: guest | paid | ending | unpaid. */
+  payment_status: PaymentStatus;
+  /** End date of the latest subscription, if any. */
+  end_date: string | null;
+  /** The class the member is assigned to, if any. */
+  class_id: number | null;
 }
 
 export interface ExpiringMember {

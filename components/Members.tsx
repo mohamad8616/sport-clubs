@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { api, Billing, ClassInfo, Member, Plan, SubscriptionRow } from "@/lib/api";
 import { saveCsvFile } from "@/lib/csv";
 import { useConfirm } from "@/lib/confirm";
@@ -19,8 +19,133 @@ import { JalaliDatePicker } from "./JalaliDatePicker";
 import { MemberDebts } from "./Debts";
 
 const SEARCH_KEY = "gym:members-search";
+const SORT_KEY = "gym:members-sort";
+const FILTER_KEY = "gym:members-filters";
 /** Value of the duration dropdown that switches to a manually chosen end date. */
 const MANUAL_END = "manual";
+
+type SortKey = "name_asc" | "name_desc" | "newest" | "oldest" | "status" | "debt";
+type FilterStatus = "all" | "paid" | "ending" | "unpaid" | "guest";
+type FilterActive = "all" | "active" | "inactive";
+type FilterDebt = "all" | "with" | "without";
+
+interface MemberFilters {
+  status: FilterStatus;
+  active: FilterActive;
+  debt: FilterDebt;
+  /** "all", "none" (members without a class) or a class id as text. */
+  classId: string;
+}
+
+const SORT_OPTIONS: { key: SortKey; labelKey: string }[] = [
+  { key: "name_asc", labelKey: "sort_name_asc" },
+  { key: "name_desc", labelKey: "sort_name_desc" },
+  { key: "newest", labelKey: "sort_newest" },
+  { key: "oldest", labelKey: "sort_oldest" },
+  { key: "status", labelKey: "sort_status" },
+  { key: "debt", labelKey: "sort_debt" },
+];
+const SORT_KEYS = SORT_OPTIONS.map((o) => o.key);
+const DEFAULT_FILTERS: MemberFilters = { status: "all", active: "all", debt: "all", classId: "all" };
+/** Unpaid first, then ending soon, paid, and guests last. */
+const STATUS_RANK: Record<string, number> = { unpaid: 0, ending: 1, paid: 2, guest: 3 };
+
+function loadSort(): SortKey {
+  try {
+    const v = sessionStorage.getItem(SORT_KEY);
+    if (v && (SORT_KEYS as string[]).includes(v)) return v as SortKey;
+  } catch {
+    /* session storage unavailable */
+  }
+  return "name_asc";
+}
+
+function loadFilters(martialArts: boolean): MemberFilters {
+  try {
+    const raw = sessionStorage.getItem(FILTER_KEY);
+    if (raw) {
+      const p = JSON.parse(raw) as Partial<MemberFilters>;
+      const status = ["all", "paid", "ending", "unpaid", "guest"].includes(p.status ?? "")
+        ? (p.status as FilterStatus)
+        : "all";
+      const active = ["all", "active", "inactive"].includes(p.active ?? "") ? (p.active as FilterActive) : "all";
+      const debt = ["all", "with", "without"].includes(p.debt ?? "") ? (p.debt as FilterDebt) : "all";
+      const classId =
+        typeof p.classId === "string" && (p.classId === "all" || p.classId === "none" || /^\d+$/.test(p.classId))
+          ? p.classId
+          : "all";
+      return { status, active, debt, classId: martialArts ? classId : "all" };
+    }
+  } catch {
+    /* session storage unavailable or bad data */
+  }
+  return DEFAULT_FILTERS;
+}
+
+function activeFilterCount(f: MemberFilters): number {
+  return (
+    (f.status !== "all" ? 1 : 0) + (f.active !== "all" ? 1 : 0) + (f.debt !== "all" ? 1 : 0) + (f.classId !== "all" ? 1 : 0)
+  );
+}
+
+function matchesFilters(m: Member, f: MemberFilters): boolean {
+  if (f.status !== "all" && m.payment_status !== f.status) return false;
+  if (f.active === "active" && !m.active) return false;
+  if (f.active === "inactive" && m.active) return false;
+  if (f.debt === "with" && m.debt_total <= 0) return false;
+  if (f.debt === "without" && m.debt_total > 0) return false;
+  if (f.classId === "none" && m.class_id !== null) return false;
+  if (f.classId !== "all" && f.classId !== "none" && String(m.class_id ?? "") !== f.classId) return false;
+  return true;
+}
+
+function sortMembers(list: Member[], key: SortKey, collator: Intl.Collator): Member[] {
+  const byName = (a: Member, b: Member) =>
+    collator.compare(`${a.last_name} ${a.first_name}`.trim(), `${b.last_name} ${b.first_name}`.trim());
+  const out = [...list];
+  switch (key) {
+    case "name_desc":
+      out.sort((a, b) => byName(b, a));
+      break;
+    case "newest":
+      out.sort((a, b) => b.created_at.localeCompare(a.created_at) || byName(a, b));
+      break;
+    case "oldest":
+      out.sort((a, b) => a.created_at.localeCompare(b.created_at) || byName(a, b));
+      break;
+    case "status":
+      out.sort(
+        (a, b) =>
+          (STATUS_RANK[a.payment_status] ?? 9) - (STATUS_RANK[b.payment_status] ?? 9) ||
+          (a.end_date ?? "").localeCompare(b.end_date ?? "") ||
+          byName(a, b),
+      );
+      break;
+    case "debt":
+      out.sort((a, b) => b.debt_total - a.debt_total || byName(a, b));
+      break;
+    default:
+      out.sort(byName);
+  }
+  return out;
+}
+
+function SortIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M3 6h11M3 12h7M3 18h4" />
+      <path d="M17 4v16M14 17l3 3 3-3" />
+    </svg>
+  );
+}
+
+function FilterIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M3 5h18l-7 8v6l-4-2v-4z" />
+    </svg>
+  );
+}
 
 /**
  * Subscription duration: a preset number of months (1–24) or a manually chosen end date.
@@ -93,6 +218,11 @@ export function Members({
   });
   const [members, setMembers] = useState<Member[]>([]);
   const [search, setSearch] = useState(initialSearch);
+  const [sortKey, setSortKey] = useState<SortKey>(loadSort);
+  const [filters, setFilters] = useState<MemberFilters>(() => loadFilters(martialArts));
+  const [classes, setClasses] = useState<ClassInfo[]>([]);
+  const [sortOpen, setSortOpen] = useState(false);
+  const [filterOpen, setFilterOpen] = useState(false);
   const [editing, setEditing] = useState<Member | "new" | null>(null);
   const [openId, setOpenId] = useState<number | null>(null);
   const [error, setError] = useState("");
@@ -100,6 +230,7 @@ export function Members({
   const [receipt, setReceipt] = useState<ReceiptData | null>(null);
   const searchSeq = useRef(0);
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const toolbarRef = useRef<HTMLDivElement>(null);
 
   async function load(q: string) {
     const seq = ++searchSeq.current;
@@ -122,6 +253,35 @@ export function Members({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Classes are only needed for the class filter (martial arts clubs).
+  useEffect(() => {
+    if (!martialArts) return;
+    api.listClasses().then(setClasses).catch(() => {});
+  }, [martialArts]);
+
+  // Close the sort / filter menus on an outside click or Escape.
+  useEffect(() => {
+    if (!sortOpen && !filterOpen) return;
+    function onDown(e: MouseEvent) {
+      if (!toolbarRef.current?.contains(e.target as Node)) {
+        setSortOpen(false);
+        setFilterOpen(false);
+      }
+    }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setSortOpen(false);
+        setFilterOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [sortOpen, filterOpen]);
+
   function onSearch(value: string) {
     setSearch(value);
     try {
@@ -133,12 +293,86 @@ export function Members({
     searchTimer.current = setTimeout(() => load(value), 150);
   }
 
+  function changeSort(key: SortKey) {
+    setSortKey(key);
+    setSortOpen(false);
+    try {
+      sessionStorage.setItem(SORT_KEY, key);
+    } catch {
+      /* session storage unavailable */
+    }
+  }
+
+  function changeFilters(next: MemberFilters) {
+    setFilters(next);
+    try {
+      sessionStorage.setItem(FILTER_KEY, JSON.stringify(next));
+    } catch {
+      /* session storage unavailable */
+    }
+  }
+
+  function clearFilters() {
+    changeFilters({ ...DEFAULT_FILTERS });
+  }
+
+  const collator = useMemo(
+    () => new Intl.Collator(lang === "en" ? "en" : "fa", { sensitivity: "base", numeric: true }),
+    [lang],
+  );
+  const visible = useMemo(
+    () => sortMembers(members.filter((m) => matchesFilters(m, filters)), sortKey, collator),
+    [members, filters, sortKey, collator],
+  );
+  const filterCount = activeFilterCount(filters);
+  const digit = (n: number) => (lang === "fa" ? toPersianDigits(n) : String(n));
+
+  const sortLabels: Record<SortKey, string> = {
+    name_asc: t("sort_name_asc"),
+    name_desc: t("sort_name_desc"),
+    newest: t("sort_newest"),
+    oldest: t("sort_oldest"),
+    status: t("sort_status"),
+    debt: t("sort_debt"),
+  };
+
+  const activeChips: { key: string; label: string; clear: () => void }[] = [];
+  if (filters.status !== "all") {
+    activeChips.push({
+      key: "status",
+      label: `${t("filter_status")}: ${t(`status_${filters.status}`)}`,
+      clear: () => changeFilters({ ...filters, status: "all" }),
+    });
+  }
+  if (filters.active !== "all") {
+    activeChips.push({
+      key: "active",
+      label: `${t("filter_membership")}: ${t(filters.active === "active" ? "status_active" : "status_inactive")}`,
+      clear: () => changeFilters({ ...filters, active: "all" }),
+    });
+  }
+  if (filters.debt !== "all") {
+    activeChips.push({
+      key: "debt",
+      label: `${t("filter_debt")}: ${t(filters.debt === "with" ? "filter_debt_with" : "filter_debt_without")}`,
+      clear: () => changeFilters({ ...filters, debt: "all" }),
+    });
+  }
+  if (filters.classId !== "all") {
+    const cls = classes.find((c) => String(c.id) === filters.classId);
+    activeChips.push({
+      key: "class",
+      label: `${t("filter_class")}: ${filters.classId === "none" ? t("no_class") : cls?.name ?? "—"}`,
+      clear: () => changeFilters({ ...filters, classId: "all" }),
+    });
+  }
+
   async function exportMembersCsv() {
     setExporting(true);
     try {
       const rows: (string | number)[][] = [
         ["ID", t("first_name"), t("last_name"), t("member_phone"), t("status_label"), t("guest_label")],
-        ...members.map((m) => [
+        ...visible.map((m) => [
           m.id,
           m.first_name,
           m.last_name,
@@ -174,7 +408,7 @@ export function Members({
       <div className="row">
         <h1>{t("members_title")}</h1>
         <div className="inline-form">
-          <button type="button" className="btn" disabled={exporting || members.length === 0} onClick={exportMembersCsv}>
+          <button type="button" className="btn" disabled={exporting || visible.length === 0} onClick={exportMembersCsv}>
             {t("export_csv")}
           </button>
           <button type="button" className="btn btn-primary" onClick={() => setEditing("new")}>
@@ -201,18 +435,193 @@ export function Members({
         onChange={(e) => onSearch(e.target.value)}
       />
 
+      <div className="members-toolbar" ref={toolbarRef}>
+        <div className="toolbar-group">
+          <div className="menu-wrap">
+            <button
+              type="button"
+              className={`btn toolbar-btn ${sortOpen ? "active" : ""}`}
+              aria-haspopup="menu"
+              aria-expanded={sortOpen}
+              onClick={() => {
+                setSortOpen((v) => !v);
+                setFilterOpen(false);
+              }}
+            >
+              <SortIcon />
+              <span>
+                {t("sort_by")}: {sortLabels[sortKey]}
+              </span>
+              <span className="caret" aria-hidden="true">▾</span>
+            </button>
+            {sortOpen && (
+              <div className="toolbar-pop" role="menu" aria-label={t("sort_by")}>
+                {SORT_OPTIONS.map((o) => (
+                  <button
+                    key={o.key}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={sortKey === o.key}
+                    className={`sort-option ${sortKey === o.key ? "selected" : ""}`}
+                    onClick={() => changeSort(o.key)}
+                  >
+                    <span>{t(o.labelKey)}</span>
+                    {sortKey === o.key && <span className="check" aria-hidden="true">✓</span>}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="menu-wrap">
+            <button
+              type="button"
+              className={`btn toolbar-btn ${filterOpen || filterCount > 0 ? "active" : ""}`}
+              aria-haspopup="dialog"
+              aria-expanded={filterOpen}
+              onClick={() => {
+                setFilterOpen((v) => !v);
+                setSortOpen(false);
+              }}
+            >
+              <FilterIcon />
+              <span>
+                {t("filter_by")}
+                {filterCount > 0 ? ` (${digit(filterCount)})` : ""}
+              </span>
+              <span className="caret" aria-hidden="true">▾</span>
+            </button>
+            {filterOpen && (
+              <div className="toolbar-pop filter-pop" role="dialog" aria-label={t("filter_by")}>
+                <div className="filter-section">
+                  <span className="label-text">{t("filter_status")}</span>
+                  <div className="chips">
+                    {(["all", "paid", "ending", "unpaid", "guest"] as const).map((s) => (
+                      <button
+                        key={s}
+                        type="button"
+                        className={`chip ${filters.status === s ? "on" : ""}`}
+                        onClick={() => changeFilters({ ...filters, status: s })}
+                      >
+                        {s === "all" ? t("filter_all") : t(`status_${s}`)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="filter-section">
+                  <span className="label-text">{t("filter_membership")}</span>
+                  <div className="chips">
+                    {(["all", "active", "inactive"] as const).map((a) => (
+                      <button
+                        key={a}
+                        type="button"
+                        className={`chip ${filters.active === a ? "on" : ""}`}
+                        onClick={() => changeFilters({ ...filters, active: a })}
+                      >
+                        {a === "all" ? t("filter_all") : t(a === "active" ? "status_active" : "status_inactive")}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="filter-section">
+                  <span className="label-text">{t("filter_debt")}</span>
+                  <div className="chips">
+                    {(["all", "with", "without"] as const).map((d) => (
+                      <button
+                        key={d}
+                        type="button"
+                        className={`chip ${filters.debt === d ? "on" : ""}`}
+                        onClick={() => changeFilters({ ...filters, debt: d })}
+                      >
+                        {d === "all" ? t("filter_all") : t(d === "with" ? "filter_debt_with" : "filter_debt_without")}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {martialArts && (
+                  <div className="filter-section">
+                    <label className="label-text" htmlFor="members-filter-class">{t("filter_class")}</label>
+                    <Select
+                      id="members-filter-class"
+                      value={filters.classId}
+                      ariaLabel={t("filter_class")}
+                      onChange={(v) => changeFilters({ ...filters, classId: v })}
+                      options={[
+                        { value: "all", label: t("filter_all_classes") },
+                        { value: "none", label: t("no_class") },
+                        ...classes.map((c) => ({ value: String(c.id), label: c.name })),
+                      ]}
+                    />
+                  </div>
+                )}
+
+                <div className="filter-foot">
+                  <button type="button" className="btn btn-small" disabled={filterCount === 0} onClick={clearFilters}>
+                    {t("clear_filters")}
+                  </button>
+                  <button type="button" className="btn btn-small btn-primary" onClick={() => setFilterOpen(false)}>
+                    {t("close")}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {filterCount > 0 && (
+            <button type="button" className="btn btn-small" onClick={clearFilters}>
+              {t("clear_filters")}
+            </button>
+          )}
+        </div>
+
+        <span className="muted small">
+          {t("members_showing", { shown: digit(visible.length), total: digit(members.length) })}
+        </span>
+      </div>
+
+      {activeChips.length > 0 && (
+        <div className="active-filters">
+          {activeChips.map((c) => (
+            <button
+              key={c.key}
+              type="button"
+              className="filter-chip"
+              aria-label={`${c.label} — ${t("remove")}`}
+              onClick={c.clear}
+            >
+              <span>{c.label}</span>
+              <span className="x" aria-hidden="true">×</span>
+            </button>
+          ))}
+        </div>
+      )}
+
       {error && <p className="error">{error}</p>}
 
       {members.length === 0 ? (
         <p className="muted">{t("no_members")}</p>
+      ) : visible.length === 0 ? (
+        <div className="stack">
+          <p className="muted">{t("no_members_filtered")}</p>
+          {filterCount > 0 && (
+            <div>
+              <button type="button" className="btn btn-small" onClick={clearFilters}>
+                {t("clear_filters")}
+              </button>
+            </div>
+          )}
+        </div>
       ) : (
         <div className="list">
-          {members.map((m) => (
+          {visible.map((m) => (
             <div key={m.id} className="stack-item">
               <div className={`list-item ${m.active ? "" : "inactive"}`}>
                 <div>
                   <strong>{fullName(m.first_name, m.last_name)}</strong>{" "}
-                  {m.is_guest && <span className="pill guest">{t("status_guest")}</span>}
+                  <PaymentPill status={m.payment_status} />
                   {m.debt_total > 0 && (
                     <span className="pill debt">{t("debt_badge", { amount: formatToman(m.debt_total, lang) })}</span>
                   )}

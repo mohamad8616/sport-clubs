@@ -105,6 +105,8 @@ function App() {
   function clearSessionFilters() {
     try {
       sessionStorage.removeItem("gym:members-search");
+      sessionStorage.removeItem("gym:members-sort");
+      sessionStorage.removeItem("gym:members-filters");
       sessionStorage.removeItem("gym:checkin-search");
     } catch {
       /* sessionStorage unavailable */

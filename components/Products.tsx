@@ -292,9 +292,31 @@ function SellTab({
   const [discountText, setDiscountText] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  // Barcode field, hardware scanner input and camera scanning.
+  const [scanCode, setScanCode] = useState("");
+  const [scanOpen, setScanOpen] = useState(false);
+  const [scanError, setScanError] = useState("");
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const scanTimer = useRef<number | null>(null);
+  const cartRef = useRef<CartLine[]>(cart);
+  // Receptionists may only give a discount up to the manager's limit.
+  const [discountLimit, setDiscountLimit] = useState(0);
+
+  useEffect(() => {
+    cartRef.current = cart;
+  }, [cart]);
 
   useEffect(() => {
     api.listMembers("").then(setMembers).catch(() => {});
+    if (!manager) {
+      api.getReceptionistDiscountLimit().then(setDiscountLimit).catch(() => {});
+    }
+    return () => {
+      if (scanTimer.current) window.clearInterval(scanTimer.current);
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const activeProducts = products.filter((p) => p.active);
@@ -343,6 +365,81 @@ function SellTab({
     setQtyText("1");
   }
 
+  function addByBarcode(raw: string) {
+    const code = raw.trim().toLowerCase();
+    if (!code) return;
+    const p = activeProducts.find((x) => x.barcode.trim().toLowerCase() === code);
+    if (!p) {
+      toast.error(t("scan_not_found", { code: raw.trim() }));
+      return;
+    }
+    const existing = cartRef.current.find((l) => l.product_id === p.id);
+    const already = existing ? existing.qty : 0;
+    if (already + 1 > p.stock_qty) {
+      toast.error(t("sale_not_enough_stock", { name: p.name, n: num(p.stock_qty, lang) }));
+      return;
+    }
+    const nextPrice = formatMoneyInput(String(p.sale_price));
+    if (existing) {
+      setCart((prev) =>
+        prev.map((l) => (l.product_id === p.id ? { ...l, qty: l.qty + 1 } : l))
+      );
+    } else {
+      setCart((prev) => [
+        ...prev,
+        { product_id: p.id, name: p.name, unit: p.unit, qty: 1, priceText: nextPrice },
+      ]);
+    }
+  }
+
+  function stopCamera() {
+    if (scanTimer.current) window.clearInterval(scanTimer.current);
+    scanTimer.current = null;
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+    setScanOpen(false);
+  }
+
+  async function startCamera() {
+    setScanError("");
+    type DetectorCtor = new (opts?: { formats?: string[] }) => {
+      detect: (src: CanvasImageSource) => Promise<{ rawValue: string }[]>;
+    };
+    const Ctor = (window as unknown as { BarcodeDetector?: DetectorCtor }).BarcodeDetector;
+    if (!Ctor || !navigator.mediaDevices?.getUserMedia) {
+      setScanError(t("scan_camera_unsupported"));
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+      streamRef.current = stream;
+      setScanOpen(true);
+      window.setTimeout(() => {
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          void videoRef.current.play().catch(() => {});
+        }
+      }, 60);
+      const detector = new Ctor({ formats: ["ean_13", "ean_8", "code_128", "code_39", "upc_a", "upc_e", "qr_code"] });
+      scanTimer.current = window.setInterval(async () => {
+        if (!videoRef.current) return;
+        try {
+          const codes = await detector.detect(videoRef.current);
+          if (codes.length > 0) {
+            const value = codes[0].rawValue;
+            stopCamera();
+            addByBarcode(value);
+          }
+        } catch {
+          /* skip unreadable frame */
+        }
+      }, 500);
+    } catch {
+      setScanError(t("scan_camera_unsupported"));
+      stopCamera();
+    }
+  }
+
   function updateLine(id: number, patch: Partial<CartLine>) {
     setCart((prev) => prev.map((l) => (l.product_id === id ? { ...l, ...patch } : l)));
   }
@@ -382,6 +479,10 @@ function SellTab({
       toast.error(t("err_sale_discount"));
       return;
     }
+    if (!manager && discount > discountLimit) {
+      toast.error(t("err_discount_limit"));
+      return;
+    }
     setBusy(true);
     try {
       const id = await api.addProductSale({
@@ -418,6 +519,40 @@ function SellTab({
     <form className="panel" onSubmit={submit}>
       <h2 className="subtitle">{t("sell_new")}</h2>
       <p className="muted small">{t("sell_note")}</p>
+
+      <div className="field">
+        <label htmlFor="sale-barcode">{t("product_barcode")}</label>
+        <div className="inline-form">
+          <input
+            id="sale-barcode"
+            className="input"
+            dir="ltr"
+            placeholder={t("sell_barcode_ph")}
+            value={scanCode}
+            onChange={(e) => setScanCode(toEnglishDigits(e.target.value))}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                addByBarcode(scanCode);
+                setScanCode("");
+              }
+            }}
+          />
+          <button type="button" className="btn" onClick={() => void startCamera()}>
+            {t("scan_camera")}
+          </button>
+        </div>
+        <span className="muted small">{t("sell_barcode_hint")}</span>
+        {scanError && <p className="field-error">{scanError}</p>}
+      </div>
+      {scanOpen && (
+        <div className="scan-box">
+          <video ref={videoRef} className="scan-video" muted playsInline />
+          <button type="button" className="btn btn-small" onClick={stopCamera}>
+            {t("close")}
+          </button>
+        </div>
+      )}
 
       {activeProducts.length === 0 ? (
         <p className="muted">{t("products_none")}</p>
@@ -574,6 +709,11 @@ function SellTab({
         <div className="field">
           <label htmlFor="sale-discount">{t("sale_discount")}</label>
           <MoneyInput id="sale-discount" value={discountText} onChange={setDiscountText} />
+          {!manager && (
+            <span className="muted small">
+              {t("discount_limit_hint", { amount: formatToman(discountLimit, lang) })}
+            </span>
+          )}
         </div>
         <div className="field wide">
           <label htmlFor="sale-note">{t("sale_note")}</label>

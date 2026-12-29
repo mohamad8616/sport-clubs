@@ -27,6 +27,8 @@ use auth::User;
 // The shared backend, compiled straight from the Tauri project so there is a single source of truth.
 #[path = "../../../src-tauri/src/access.rs"]
 mod access;
+#[path = "../../../src-tauri/src/audit.rs"]
+mod audit;
 #[path = "../../../src-tauri/src/accounts.rs"]
 mod accounts;
 #[path = "../../../src-tauri/src/auth.rs"]
@@ -141,6 +143,11 @@ fn dispatch(cmd: &str, args: &Value, state: &AppState) -> Result<Value, String> 
         "set_theme" => out(prefs::set_theme(arg(args, &["theme"])?, s)?),
         "get_font_size" => out(prefs::get_font_size(s)?),
         "set_font_size" => out(prefs::set_font_size(arg(args, &["size"])?, s)?),
+        "get_receptionist_discount_limit" => out(prefs::get_receptionist_discount_limit(s)?),
+        "set_receptionist_discount_limit" => out(prefs::set_receptionist_discount_limit(
+            arg(args, &["limit"])?,
+            s,
+        )?),
         "update_club_name" => out(club::update_club_name(arg(args, &["name"])?, s)?),
         "get_profile" => out(profile::get_profile(s)?),
         "save_profile" => out(profile::save_profile(arg(args, &["input"])?, s)?),
@@ -153,6 +160,14 @@ fn dispatch(cmd: &str, args: &Value, state: &AppState) -> Result<Value, String> 
             arg(args, &["content"])?,
             s,
         )?),
+        "get_auto_backup" => out(backup::get_auto_backup(s)?),
+        "set_auto_backup" => out(backup::set_auto_backup(
+            arg(args, &["enabled"])?,
+            arg(args, &["frequency"])?,
+            arg(args, &["folder"])?,
+            s,
+        )?),
+        "run_auto_backup" => out(backup::run_auto_backup(s)?),
 
         // ---- members ----
         "list_members" => out(members::list_members(arg_opt(args, &["search"])?, s)?),
@@ -180,6 +195,8 @@ fn dispatch(cmd: &str, args: &Value, state: &AppState) -> Result<Value, String> 
             arg(args, &["memberId", "member_id"])?,
             s,
         )?),
+        "smart_alerts" => out(members::smart_alerts(s)?),
+        "list_audit_log" => out(audit::list_audit_log(arg_opt(args, &["limit"])?, s)?),
         "bad_dates_overview" => out(datefix::bad_dates_overview(s)?),
         "member_bad_dates" => out(datefix::member_bad_dates(
             arg(args, &["memberId", "member_id"])?,
@@ -276,6 +293,21 @@ fn dispatch(cmd: &str, args: &Value, state: &AppState) -> Result<Value, String> 
         )?),
         "add_expense" => out(finance::add_expense(arg(args, &["input"])?, s)?),
         "delete_expense" => out(finance::delete_expense(arg(args, &["id"])?, s)?),
+        "list_recurring_expenses" => out(finance::list_recurring_expenses(s)?),
+        "add_recurring_expense" => out(finance::add_recurring_expense(
+            arg(args, &["input"])?,
+            s,
+        )?),
+        "set_recurring_expense_active" => out(finance::set_recurring_expense_active(
+            arg(args, &["id"])?,
+            arg(args, &["active"])?,
+            s,
+        )?),
+        "delete_recurring_expense" => out(finance::delete_recurring_expense(
+            arg(args, &["id"])?,
+            s,
+        )?),
+        "apply_recurring_expenses" => out(finance::apply_recurring_expenses(s)?),
         "report" => out(finance::report(
             arg(args, &["from"])?,
             arg(args, &["to"])?,

@@ -1,4 +1,4 @@
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
@@ -159,7 +159,7 @@ pub fn create_plan_inner(conn: &Connection, name: &str, price: i64) -> Result<Pl
 
 #[tauri::command]
 pub fn update_plan_price(key: String, price: i64, state: State<AppState>) -> Result<(), String> {
-    require_manager(&state)?;
+    let user = require_manager(&state)?;
     if !(0..=MAX_AMOUNT).contains(&price) {
         return Err("err_amount".into());
     }
@@ -173,6 +173,7 @@ pub fn update_plan_price(key: String, price: i64, state: State<AppState>) -> Res
     if changed == 0 {
         return Err("err_plan_not_found".into());
     }
+    crate::audit::log(&conn, user.id, "plan_price_changed", &format!("{key} · {price}"));
     Ok(())
 }
 
@@ -205,7 +206,7 @@ pub fn list_expenses(from: String, to: String, state: State<AppState>) -> Result
 
 #[tauri::command]
 pub fn add_expense(input: ExpenseInput, state: State<AppState>) -> Result<i64, String> {
-    require_manager(&state)?;
+    let user = require_manager(&state)?;
     if !valid_date(&input.spent_on) {
         return Err("err_expense_date".into());
     }
@@ -225,20 +226,229 @@ pub fn add_expense(input: ExpenseInput, state: State<AppState>) -> Result<i64, S
         params![input.spent_on, title, input.category, input.amount],
     )
     .map_err(err)?;
-    Ok(conn.last_insert_rowid())
+    let id = conn.last_insert_rowid();
+    crate::audit::log(&conn, user.id, "expense_added", &format!("{title} · {}", input.amount));
+    Ok(id)
 }
 
 #[tauri::command]
 pub fn delete_expense(id: i64, state: State<AppState>) -> Result<(), String> {
-    require_manager(&state)?;
+    let user = require_manager(&state)?;
     let conn = state.db.lock().map_err(err)?;
+    let old: Option<(String, i64)> = conn
+        .query_row(
+            "SELECT title, amount FROM expenses WHERE id = ?1",
+            params![id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()
+        .map_err(err)?;
     let changed = conn
         .execute("DELETE FROM expenses WHERE id = ?1", params![id])
         .map_err(err)?;
     if changed == 0 {
         return Err("err_generic".into());
     }
+    if let Some((title, amount)) = old {
+        crate::audit::log(&conn, user.id, "expense_deleted", &format!("{title} · {amount}"));
+    }
     Ok(())
+}
+
+#[derive(Serialize)]
+pub struct RecurringExpense {
+    pub id: i64,
+    pub title: String,
+    pub category: String,
+    pub amount: i64,
+    pub day_of_month: i64,
+    pub active: bool,
+    pub last_added_month: String,
+}
+
+#[derive(Deserialize)]
+pub struct RecurringInput {
+    pub title: String,
+    pub category: String,
+    pub amount: i64,
+    pub day_of_month: i64,
+}
+
+fn clean_recurring(input: &RecurringInput) -> Result<(String, String), String> {
+    let title = input.title.trim().to_string();
+    if title.is_empty() || title.chars().count() > 100 {
+        return Err("err_expense_title".into());
+    }
+    if !CATEGORIES.contains(&input.category.as_str()) {
+        return Err("err_expense_category".into());
+    }
+    if !(1..=MAX_AMOUNT).contains(&input.amount) {
+        return Err("err_expense_amount".into());
+    }
+    if !(1..=28).contains(&input.day_of_month) {
+        return Err("err_recurring_day".into());
+    }
+    Ok((title, input.category.clone()))
+}
+
+fn next_month(ym: &str) -> Option<String> {
+    let (y, m) = ym.split_once('-')?;
+    let y: i32 = y.parse().ok()?;
+    let m: i32 = m.parse().ok()?;
+    if !(1..=12).contains(&m) {
+        return None;
+    }
+    Some(if m == 12 {
+        format!("{:04}-01", y + 1)
+    } else {
+        format!("{:04}-{:02}", y, m + 1)
+    })
+}
+
+/// Creates the expenses that are due for active recurring templates (for example monthly rent).
+/// Missed months are added too. Returns the number of new expense rows.
+pub fn apply_recurring_inner(conn: &Connection) -> Result<i64, String> {
+    let today: String = conn
+        .query_row("SELECT date('now', 'localtime')", [], |r| r.get(0))
+        .map_err(err)?;
+    let current_month = today[..7].to_string();
+    let current_day: i64 = today[8..10].parse().map_err(err)?;
+    let rows: Vec<(i64, String, String, i64, i64, String)> = {
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, title, category, amount, day_of_month, last_added_month
+                 FROM recurring_expenses WHERE active = 1 ORDER BY id",
+            )
+            .map_err(err)?;
+        let mapped = stmt
+            .query_map([], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?))
+            })
+            .map_err(err)?;
+        mapped.collect::<rusqlite::Result<Vec<_>>>().map_err(err)?
+    };
+    let tx = conn.unchecked_transaction().map_err(err)?;
+    let mut added = 0i64;
+    for (id, title, category, amount, day, last) in rows {
+        let mut month = if last.is_empty() {
+            Some(current_month.clone())
+        } else {
+            next_month(&last)
+        };
+        let mut last_done = last.clone();
+        let mut guard = 0;
+        while let Some(m) = month {
+            if m > current_month || guard >= 120 {
+                break;
+            }
+            guard += 1;
+            if m == current_month && day > current_day {
+                break;
+            }
+            let due = format!("{m}-{day:02}");
+            tx.execute(
+                "INSERT INTO expenses (spent_on, title, category, amount) VALUES (?1, ?2, ?3, ?4)",
+                params![due, title, category, amount],
+            )
+            .map_err(err)?;
+            added += 1;
+            last_done = m.clone();
+            month = next_month(&m);
+        }
+        if last_done != last {
+            tx.execute(
+                "UPDATE recurring_expenses SET last_added_month = ?1 WHERE id = ?2",
+                params![last_done, id],
+            )
+            .map_err(err)?;
+        }
+    }
+    tx.commit().map_err(err)?;
+    Ok(added)
+}
+
+#[tauri::command]
+pub fn list_recurring_expenses(state: State<AppState>) -> Result<Vec<RecurringExpense>, String> {
+    require_manager(&state)?;
+    let conn = state.db.lock().map_err(err)?;
+    let mut stmt = conn
+        .prepare(
+            "SELECT id, title, category, amount, day_of_month, active, last_added_month
+             FROM recurring_expenses ORDER BY id",
+        )
+        .map_err(err)?;
+    let rows = stmt
+        .query_map([], |r| {
+            Ok(RecurringExpense {
+                id: r.get(0)?,
+                title: r.get(1)?,
+                category: r.get(2)?,
+                amount: r.get(3)?,
+                day_of_month: r.get(4)?,
+                active: r.get::<_, i64>(5)? == 1,
+                last_added_month: r.get(6)?,
+            })
+        })
+        .map_err(err)?;
+    rows.collect::<rusqlite::Result<Vec<_>>>().map_err(err)
+}
+
+#[tauri::command]
+pub fn add_recurring_expense(input: RecurringInput, state: State<AppState>) -> Result<i64, String> {
+    let user = require_manager(&state)?;
+    let (title, category) = clean_recurring(&input)?;
+    let conn = state.db.lock().map_err(err)?;
+    conn.execute(
+        "INSERT INTO recurring_expenses (title, category, amount, day_of_month)
+         VALUES (?1, ?2, ?3, ?4)",
+        params![title, category, input.amount, input.day_of_month],
+    )
+    .map_err(err)?;
+    let id = conn.last_insert_rowid();
+    crate::audit::log(
+        &conn,
+        user.id,
+        "recurring_added",
+        &format!("{title} · {} · {}", input.amount, input.day_of_month),
+    );
+    Ok(id)
+}
+
+#[tauri::command]
+pub fn set_recurring_expense_active(id: i64, active: bool, state: State<AppState>) -> Result<(), String> {
+    require_manager(&state)?;
+    let conn = state.db.lock().map_err(err)?;
+    let changed = conn
+        .execute(
+            "UPDATE recurring_expenses SET active = ?1 WHERE id = ?2",
+            params![if active { 1 } else { 0 }, id],
+        )
+        .map_err(err)?;
+    if changed == 0 {
+        return Err("err_recurring_not_found".into());
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn delete_recurring_expense(id: i64, state: State<AppState>) -> Result<(), String> {
+    require_manager(&state)?;
+    let conn = state.db.lock().map_err(err)?;
+    let changed = conn
+        .execute("DELETE FROM recurring_expenses WHERE id = ?1", params![id])
+        .map_err(err)?;
+    if changed == 0 {
+        return Err("err_recurring_not_found".into());
+    }
+    Ok(())
+}
+
+/// Adds all recurring expenses that are due now. Returns the number added. Manager only.
+#[tauri::command]
+pub fn apply_recurring_expenses(state: State<AppState>) -> Result<i64, String> {
+    require_manager(&state)?;
+    let conn = state.db.lock().map_err(err)?;
+    apply_recurring_inner(&conn)
 }
 
 /// Income from subscriptions sold in the range, and expenses in the range.
@@ -434,5 +644,32 @@ mod tests {
         assert_eq!(may.sales_count, 1);
         let june = build_report(&c, "2026-06-01", "2026-06-30").unwrap();
         assert_eq!(june.income_total, 0);
+    }
+
+    #[test]
+    fn recurring_expenses_are_added_once_per_month() {
+        let c = Connection::open_in_memory().unwrap();
+        db::init(&c).unwrap();
+        c.execute_batch(
+            "INSERT INTO recurring_expenses (id, title, category, amount, day_of_month, active, last_added_month)
+                VALUES (1, 'Rent', 'rent', 5000000, 1, 1, ''),
+                       (2, 'Paused', 'other', 100000, 1, 0, '');",
+        )
+        .unwrap();
+        let added = apply_recurring_inner(&c).unwrap();
+        assert_eq!(added, 1);
+        let (title, amount, spent_on): (String, i64, String) = c
+            .query_row("SELECT title, amount, spent_on FROM expenses", [], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+            })
+            .unwrap();
+        let today: String = c.query_row("SELECT date('now', 'localtime')", [], |r| r.get(0)).unwrap();
+        assert_eq!(title, "Rent");
+        assert_eq!(amount, 5_000_000);
+        assert!(spent_on.ends_with("-01") && spent_on <= today);
+        assert_eq!(apply_recurring_inner(&c).unwrap(), 0);
+        assert_eq!(next_month("2026-12"), Some("2027-01".to_string()));
+        assert_eq!(next_month("2026-01"), Some("2026-02".to_string()));
+        assert_eq!(next_month("bad"), None);
     }
 }

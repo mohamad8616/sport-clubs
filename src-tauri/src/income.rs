@@ -274,18 +274,38 @@ pub fn list_income(from: String, to: String, state: State<AppState>) -> Result<V
 pub fn add_income(input: IncomeInput, state: State<AppState>) -> Result<i64, String> {
     let user = require_user(&state)?;
     let conn = state.db.lock().map_err(err)?;
-    add_income_inner(&conn, &input, user.id)
+    let id = add_income_inner(&conn, &input, user.id)?;
+    let (title, amount): (String, i64) = conn
+        .query_row(
+            "SELECT title, amount FROM income WHERE id = ?1",
+            params![id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap_or_default();
+    crate::audit::log(&conn, user.id, "income_added", &format!("{title} · {amount}"));
+    Ok(id)
 }
 
 #[tauri::command]
 pub fn delete_income(id: i64, state: State<AppState>) -> Result<(), String> {
-    require_manager(&state)?;
+    let user = require_manager(&state)?;
     let conn = state.db.lock().map_err(err)?;
+    let old: Option<(String, i64)> = conn
+        .query_row(
+            "SELECT title, amount FROM income WHERE id = ?1",
+            params![id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()
+        .map_err(err)?;
     let changed = conn
         .execute("DELETE FROM income WHERE id = ?1", params![id])
         .map_err(err)?;
     if changed == 0 {
         return Err("err_generic".into());
+    }
+    if let Some((title, amount)) = old {
+        crate::audit::log(&conn, user.id, "income_deleted", &format!("{title} · {amount}"));
     }
     Ok(())
 }

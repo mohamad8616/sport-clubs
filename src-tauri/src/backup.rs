@@ -4,7 +4,8 @@
 
 use std::path::{Path, PathBuf};
 
-use rusqlite::{backup::Backup, params, Connection, OpenFlags};
+use serde::Serialize;
+use rusqlite::{backup::Backup, params, Connection, OpenFlags, OptionalExtension};
 use tauri::State;
 
 use crate::access::require_manager;
@@ -113,7 +114,11 @@ pub fn export_text_file(dest: String, content: String, state: State<AppState>) -
     let ext_ok = path
         .extension()
         .and_then(|e| e.to_str())
-        .map(|e| e.eq_ignore_ascii_case("csv") || e.eq_ignore_ascii_case("txt"))
+        .map(|e| {
+            e.eq_ignore_ascii_case("csv")
+                || e.eq_ignore_ascii_case("txt")
+                || e.eq_ignore_ascii_case("xls")
+        })
         .unwrap_or(false);
     if !ext_ok {
         return Err("err_export_path".into());
@@ -126,6 +131,114 @@ pub fn export_text_file(dest: String, content: String, state: State<AppState>) -
     std::fs::write(&path, text.as_bytes()).map_err(err)
 }
 
+fn setting(conn: &Connection, key: &str) -> Option<String> {
+    conn.query_row(
+        "SELECT value FROM settings WHERE key = ?1",
+        params![key],
+        |r| r.get(0),
+    )
+    .optional()
+    .ok()
+    .flatten()
+}
+
+fn set_setting(conn: &Connection, key: &str, value: &str) -> Result<(), String> {
+    conn.execute(
+        "INSERT INTO settings (key, value) VALUES (?1, ?2)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        params![key, value],
+    )
+    .map_err(err)?;
+    Ok(())
+}
+
+#[derive(Serialize)]
+pub struct AutoBackup {
+    pub enabled: bool,
+    pub frequency: String,
+    pub folder: String,
+    pub last_backup: String,
+}
+
+fn auto_backup_info(conn: &Connection) -> AutoBackup {
+    let frequency = setting(conn, "auto_backup_frequency").unwrap_or_else(|| "daily".into());
+    AutoBackup {
+        enabled: setting(conn, "auto_backup_enabled").as_deref() == Some("1"),
+        frequency: if frequency == "weekly" { "weekly".into() } else { "daily".into() },
+        folder: setting(conn, "auto_backup_folder").unwrap_or_default(),
+        last_backup: setting(conn, "auto_backup_last").unwrap_or_default(),
+    }
+}
+
+/// Reads the automatic backup settings (manager only).
+#[tauri::command]
+pub fn get_auto_backup(state: State<AppState>) -> Result<AutoBackup, String> {
+    require_manager(&state)?;
+    let conn = state.db.lock().map_err(err)?;
+    Ok(auto_backup_info(&conn))
+}
+
+/// Saves the automatic backup settings (manager only).
+#[tauri::command]
+pub fn set_auto_backup(
+    enabled: bool,
+    frequency: String,
+    folder: String,
+    state: State<AppState>,
+) -> Result<(), String> {
+    require_manager(&state)?;
+    if frequency != "daily" && frequency != "weekly" {
+        return Err("err_backup_frequency".into());
+    }
+    let folder = folder.trim().to_string();
+    if enabled && folder.is_empty() {
+        return Err("err_backup_path".into());
+    }
+    let conn = state.db.lock().map_err(err)?;
+    set_setting(&conn, "auto_backup_enabled", if enabled { "1" } else { "0" })?;
+    set_setting(&conn, "auto_backup_frequency", &frequency)?;
+    set_setting(&conn, "auto_backup_folder", &folder)?;
+    Ok(())
+}
+
+/// Creates a backup when one is due (daily or weekly). Returns the saved path, or None when
+/// automatic backup is off or the last backup is still recent. Manager only.
+#[tauri::command]
+pub fn run_auto_backup(state: State<AppState>) -> Result<Option<String>, String> {
+    require_manager(&state)?;
+    let conn = state.db.lock().map_err(err)?;
+    let info = auto_backup_info(&conn);
+    if !info.enabled || info.folder.is_empty() {
+        return Ok(None);
+    }
+    let today: String = conn
+        .query_row("SELECT date('now', 'localtime')", [], |r| r.get(0))
+        .map_err(err)?;
+    if !info.last_backup.is_empty() {
+        if info.frequency == "daily" && info.last_backup == today {
+            return Ok(None);
+        }
+        if info.frequency == "weekly" {
+            let days: f64 = conn
+                .query_row(
+                    "SELECT julianday(?1) - julianday(?2)",
+                    params![today, info.last_backup],
+                    |r| r.get(0),
+                )
+                .map_err(err)?;
+            if days < 7.0 {
+                return Ok(None);
+            }
+        }
+    }
+    let folder = PathBuf::from(&info.folder);
+    std::fs::create_dir_all(&folder).map_err(|_| "err_backup_path".to_string())?;
+    let dest = folder.join(format!("gym-auto-{today}.db"));
+    write_backup(&conn, &dest)?;
+    set_setting(&conn, "auto_backup_last", &today)?;
+    Ok(Some(dest.to_string_lossy().into_owned()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -136,6 +249,19 @@ mod tests {
         let file = dir.join("out.db");
         let _ = std::fs::remove_file(&file);
         file
+    }
+
+    #[test]
+    fn auto_backup_settings_are_saved_and_default_to_off() {
+        let c = Connection::open_in_memory().unwrap();
+        db::init(&c).unwrap();
+        let info = auto_backup_info(&c);
+        assert!(!info.enabled && info.frequency == "daily" && info.folder.is_empty());
+        set_setting(&c, "auto_backup_enabled", "1").unwrap();
+        set_setting(&c, "auto_backup_frequency", "weekly").unwrap();
+        set_setting(&c, "auto_backup_folder", "C:/backups").unwrap();
+        let info = auto_backup_info(&c);
+        assert!(info.enabled && info.frequency == "weekly" && info.folder == "C:/backups");
     }
 
     fn seeded(first_name: &str) -> Connection {

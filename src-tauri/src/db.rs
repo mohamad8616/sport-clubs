@@ -240,6 +240,28 @@ pub fn init(conn: &Connection) -> Result<()> {
             balance_value INTEGER NOT NULL
          );
 
+         -- Monthly repeating expenses (for example rent). Applied automatically when due.
+         CREATE TABLE IF NOT EXISTS recurring_expenses (
+            id               INTEGER PRIMARY KEY AUTOINCREMENT,
+            title            TEXT NOT NULL,
+            category         TEXT NOT NULL,
+            amount           INTEGER NOT NULL CHECK (amount > 0),
+            day_of_month     INTEGER NOT NULL CHECK (day_of_month BETWEEN 1 AND 28),
+            active           INTEGER NOT NULL DEFAULT 1,
+            created_at       TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+            last_added_month TEXT NOT NULL DEFAULT ''
+         );
+
+         -- Change history: who changed what.
+         CREATE TABLE IF NOT EXISTS audit_log (
+            id       INTEGER PRIMARY KEY AUTOINCREMENT,
+            at       TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+            user_id  INTEGER,
+            username TEXT NOT NULL DEFAULT '',
+            action   TEXT NOT NULL,
+            details  TEXT NOT NULL DEFAULT ''
+         );
+
          CREATE INDEX IF NOT EXISTS idx_debts_member ON debts(member_id);
          CREATE INDEX IF NOT EXISTS idx_debt_payments_debt ON debt_payments(debt_id);
          CREATE INDEX IF NOT EXISTS idx_debt_payments_paid_on ON debt_payments(paid_on);
@@ -315,6 +337,8 @@ mod tests {
         let plans: i64 = conn.query_row("SELECT COUNT(*) FROM plans", [], |r| r.get(0)).unwrap();
         assert_eq!(plans, 3);
         for table in [
+            "recurring_expenses",
+            "audit_log",
             "debts",
             "debt_payments",
             "products",

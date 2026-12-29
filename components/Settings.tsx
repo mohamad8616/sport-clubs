@@ -6,10 +6,14 @@ import { useI18n } from "@/lib/i18n";
 import { applyTheme, isTheme, THEMES, THEME_SWATCH, Theme } from "@/lib/theme";
 import { applyFontSize, FONT_SIZES, FontSize, isFontSize } from "@/lib/fontSize";
 import { applyUiMode, loadUiMode, UiMode } from "@/lib/uiMode";
-import { useAction, useErrorText, useSaveShortcut } from "./common";
+import { open } from "@tauri-apps/plugin-dialog";
+import { AutoBackup, AuditRow } from "@/lib/api";
+import { formatToman, parseMoneyInput } from "@/lib/money";
+import { MoneyInput, useAction, useErrorText, useSaveShortcut } from "./common";
 import { useToast } from "./Toast";
 import { Prices } from "./Prices";
 import { ServicesPanel } from "./ServicesPanel";
+import { Select } from "./Select";
 
 export function Settings({
   manager,
@@ -123,6 +127,12 @@ export function Settings({
       {manager && <Prices />}
 
       {manager && <ServicesPanel />}
+
+      {manager && <AutoBackupPanel />}
+
+      {manager && <DiscountLimitPanel />}
+
+      {manager && <AuditPanel />}
 
       <ChangePasswordPanel />
 
@@ -298,5 +308,227 @@ function ChangePasswordPanel() {
         </button>
       </div>
     </form>
+  );
+}
+
+/** Automatic daily or weekly database backup into a chosen folder. */
+function AutoBackupPanel() {
+  const { t } = useI18n();
+  const errorText = useErrorText();
+  const toast = useToast();
+  const [info, setInfo] = useState<AutoBackup | null>(null);
+  const [enabled, setEnabled] = useState(false);
+  const [frequency, setFrequency] = useState<"daily" | "weekly">("daily");
+  const [folder, setFolder] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function load() {
+    try {
+      const a = await api.getAutoBackup();
+      setInfo(a);
+      setEnabled(a.enabled);
+      setFrequency(a.frequency);
+      setFolder(a.folder);
+      setError("");
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }
+
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function pickFolder() {
+    try {
+      const picked = await open({ directory: true, multiple: false, title: t("auto_backup_folder") });
+      if (typeof picked === "string") setFolder(picked);
+    } catch {
+      toast.error(t("err_generic"));
+    }
+  }
+
+  async function save() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await api.setAutoBackup(enabled, frequency, folder);
+      toast.success(t("toast_auto_backup_saved"));
+      await load();
+    } catch (e) {
+      toast.error(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function runNow() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const path = await api.runAutoBackup();
+      if (path) toast.success(t("toast_auto_backup_done"));
+      else toast.info(t("auto_backup_not_due"));
+      await load();
+    } catch (e) {
+      toast.error(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="panel">
+      <h2 className="subtitle">{t("auto_backup_title")}</h2>
+      <p className="muted small">{t("auto_backup_note")}</p>
+      {error && <p className="error">{error}</p>}
+      <label className="toggle">
+        <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
+        <span>{t("auto_backup_enable")}</span>
+      </label>
+      <div className="grid-2">
+        <div className="field">
+          <label htmlFor="auto-backup-freq">{t("auto_backup_frequency")}</label>
+          <Select
+            id="auto-backup-freq"
+            value={frequency}
+            onChange={(v) => setFrequency(v === "weekly" ? "weekly" : "daily")}
+            options={[
+              { value: "daily", label: t("auto_backup_daily") },
+              { value: "weekly", label: t("auto_backup_weekly") },
+            ]}
+          />
+        </div>
+        <div className="field">
+          <label htmlFor="auto-backup-folder">{t("auto_backup_folder")}</label>
+          <div className="inline-form">
+            <input
+              id="auto-backup-folder"
+              className="input"
+              dir="ltr"
+              readOnly
+              value={folder}
+              onChange={(e) => setFolder(e.target.value)}
+            />
+            <button type="button" className="btn" onClick={() => void pickFolder()}>
+              {t("auto_backup_choose")}
+            </button>
+          </div>
+        </div>
+      </div>
+      {info?.last_backup && (
+        <p className="muted small">{t("auto_backup_last", { date: info.last_backup })}</p>
+      )}
+      <div className="row">
+        <button type="button" className="btn" disabled={busy || !info?.enabled} onClick={() => void runNow()}>
+          {t("auto_backup_run_now")}
+        </button>
+        <span />
+        <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void save()}>
+          {t("save")}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Maximum discount a receptionist may give on a product sale. */
+function DiscountLimitPanel() {
+  const { t } = useI18n();
+  const errorText = useErrorText();
+  const toast = useToast();
+  const [limit, setLimit] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    api
+      .getReceptionistDiscountLimit()
+      .then((v) => setLimit(v > 0 ? String(v) : ""))
+      .catch(() => {});
+  }, []);
+
+  async function save() {
+    if (busy) return;
+    const value = parseMoneyInput(limit);
+    if (value < 0) return;
+    setBusy(true);
+    try {
+      await api.setReceptionistDiscountLimit(value);
+      toast.success(t("toast_discount_limit_saved"));
+    } catch (e) {
+      toast.error(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="panel">
+      <h2 className="subtitle">{t("discount_limit_title")}</h2>
+      <p className="muted small">{t("discount_limit_note")}</p>
+      <div className="field">
+        <label htmlFor="rec-discount-limit">{t("discount_limit_label")}</label>
+        <MoneyInput id="rec-discount-limit" value={limit} onChange={setLimit} />
+      </div>
+      <div className="row">
+        <span />
+        <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void save()}>
+          {t("save")}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Newest change-history rows: who changed what. */
+function AuditPanel() {
+  const { t } = useI18n();
+  const errorText = useErrorText();
+  const [rows, setRows] = useState<AuditRow[]>([]);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .listAuditLog(100)
+      .then((r) => {
+        if (!cancelled) setRows(r);
+      })
+      .catch((e) => {
+        if (!cancelled) setError(errorText(e));
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return (
+    <div className="panel">
+      <h2 className="subtitle">{t("audit_title")}</h2>
+      <p className="muted small">{t("audit_note")}</p>
+      {error && <p className="error">{error}</p>}
+      {rows.length === 0 && !error ? (
+        <p className="muted small">{t("audit_empty")}</p>
+      ) : (
+        <div className="history">
+          {rows.map((r) => (
+            <div key={r.id} className="history-row">
+              <div>
+                <strong>{t(`audit_${r.action}`)}</strong>
+                <div className="muted small">
+                  {r.details} · {r.username || "—"}
+                </div>
+              </div>
+              <span className="muted small num" dir="ltr">
+                {r.at.slice(0, 16)}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }

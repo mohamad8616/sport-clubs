@@ -568,6 +568,24 @@ def main():
         call("delete_expense", id=eid)
         assert len(call("list_expenses", **{"from": today, "to": today})) == 0
 
+        # ---- recurring monthly expenses ----
+        rid = call("add_recurring_expense", input={
+            "title": "Auto Rent", "category": "other", "amount": 123000, "day_of_month": 1,
+        })
+        assert any(r["id"] == rid and r["active"] for r in call("list_recurring_expenses"))
+        assert call("apply_recurring_expenses") == 1
+        assert call("apply_recurring_expenses") == 0
+        gen = [e for e in call("list_expenses", **{"from": today[:8] + "01", "to": today}) if e["title"] == "Auto Rent"]
+        assert len(gen) == 1 and gen[0]["amount"] == 123000, gen
+        for e in gen:
+            call("delete_expense", id=e["id"])
+        call("set_recurring_expense_active", id=rid, active=False)
+        assert call("apply_recurring_expenses") == 0
+        call_err("err_recurring_not_found", "set_recurring_expense_active", id=999999, active=True)
+        call("delete_recurring_expense", id=rid)
+        call_err("err_recurring_not_found", "delete_recurring_expense", id=rid)
+        assert call("list_recurring_expenses") == []
+
         # ---- product sales & inventory ----
         base_rep = call("report", **{"from": today, "to": today})
         base_net = base_rep["net"]
@@ -663,6 +681,11 @@ def main():
         # Receptionist: can sell, but cost/profit figures are hidden and management is forbidden.
         call("logout")
         call("login", username="rec1", password="AnotherPass123")
+        assert call("get_receptionist_discount_limit") == 0
+        call_err("err_discount_limit", "add_product_sale", input={
+            "sold_on": today, "member_id": None, "customer_name": "Walk-in guest", "discount": 1000, "note": "",
+            "items": [{"product_id": p1, "quantity": 1, "unit_price": 10000}],
+        })
         rec_products = {p["id"]: p for p in call("list_products")}
         assert rec_products[p1]["avg_cost"] is None and rec_products[p1]["stock_value"] is None, rec_products[p1]
         assert rec_products[p1]["stock_qty"] == 7, rec_products[p1]
@@ -692,6 +715,25 @@ def main():
         call("logout")
         call("login", username="owner1", password="Password123")
 
+        # Receptionist discount limit: owner sets 5000; over the limit is refused, up to the limit is allowed.
+        call("set_receptionist_discount_limit", limit=5000)
+        assert call("get_receptionist_discount_limit") == 5000
+        call("logout")
+        call("login", username="rec1", password="AnotherPass123")
+        assert call("get_receptionist_discount_limit") == 5000
+        call_err("err_discount_limit", "add_product_sale", input={
+            "sold_on": today, "member_id": None, "customer_name": "Walk-in guest", "discount": 5001, "note": "",
+            "items": [{"product_id": p1, "quantity": 1, "unit_price": 10000}],
+        })
+        lim_sale = call("add_product_sale", input={
+            "sold_on": today, "member_id": None, "customer_name": "Walk-in guest", "discount": 5000, "note": "",
+            "items": [{"product_id": p1, "quantity": 1, "unit_price": 10000}],
+        })
+        assert call("get_product_sale", id=lim_sale)["total"] == 5000
+        call("logout")
+        call("login", username="owner1", password="Password123")
+        call("void_product_sale", id=lim_sale)
+
         # Voiding rules: a purchase cannot be voided while its goods are sold; voiding sales restores stock.
         call_err("err_purchase_void_stock", "void_product_purchase", id=pur_id)
         call("void_product_sale", id=sale_id)
@@ -710,6 +752,17 @@ def main():
         rep_after = call("report", **{"from": today, "to": today})
         assert rep_after["net"] == base_net and rep_after["product_sales_total"] == 0, rep_after
 
+        # ---- smart alerts & change history ----
+        alerts = call("smart_alerts")
+        assert isinstance(alerts["old_debts"], list) and isinstance(alerts["unrenewed"], list), alerts
+        assert any(x["id"] == p2 for x in alerts["low_stock"]), alerts["low_stock"]
+        aud = call("list_audit_log", limit=300)
+        actions = {r["action"] for r in aud}
+        for a in ("member_created", "subscription_added", "expense_added", "expense_deleted",
+                  "product_sale_added", "product_sale_voided", "recurring_added"):
+            assert a in actions, (a, sorted(actions))
+        assert all(r["username"] and "details" in r and "at" in r for r in aud)
+
         # ---- CSV export ----
         csv_path = os.path.join(tmp, "export-test.csv")
         call("export_text_file", dest=csv_path, content="Name,City\nیوسف,تهران\n")
@@ -717,6 +770,21 @@ def main():
         assert raw_bytes.startswith(b"\xef\xbb\xbf"), "CSV must start with UTF-8 BOM"
         assert "یوسف" in raw_bytes.decode("utf-8-sig")
         call_err("err_export_path", "export_text_file", dest=os.path.join(tmp, "bad.exe"), content="x")
+
+        # ---- automatic backup ----
+        auto_dir = os.path.join(tmp, "auto-backups")
+        info = call("get_auto_backup")
+        assert info["enabled"] is False and info["frequency"] == "daily" and info["folder"] == "", info
+        call_err("err_backup_frequency", "set_auto_backup", enabled=True, frequency="monthly", folder=auto_dir)
+        call_err("err_backup_path", "set_auto_backup", enabled=True, frequency="daily", folder="")
+        call("set_auto_backup", enabled=True, frequency="daily", folder=auto_dir)
+        assert call("get_auto_backup")["enabled"] is True
+        auto_path = call("run_auto_backup")
+        assert auto_path and os.path.getsize(auto_path) > 0, auto_path
+        assert call("run_auto_backup") is None
+        assert call("get_auto_backup")["last_backup"] != ""
+        call("set_auto_backup", enabled=False, frequency="daily", folder=auto_dir)
+        assert call("run_auto_backup") is None
 
         # ---- backup & restore ----
         bak = os.path.join(tmp, "backup-test.db")
@@ -764,6 +832,10 @@ EXPECTED_COMMANDS = {
     "get_product_sale", "product_report", "list_stock_movements",
     "bad_dates_overview", "member_bad_dates", "fix_member_dates", "business_reports",
     "get_font_size", "set_font_size", "renew_class_members", "member_history",
+    "smart_alerts", "list_audit_log", "get_auto_backup", "set_auto_backup", "run_auto_backup",
+    "list_recurring_expenses", "add_recurring_expense", "set_recurring_expense_active",
+    "delete_recurring_expense", "apply_recurring_expenses",
+    "get_receptionist_discount_limit", "set_receptionist_discount_limit",
 }
 
 

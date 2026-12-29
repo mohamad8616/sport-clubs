@@ -102,6 +102,20 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Managers: add due recurring expenses and make the automatic backup when due.
+  // Runs after login and then once an hour while the app stays open.
+  useEffect(() => {
+    if (!user || stage !== "home") return;
+    if (user.role !== "owner" && user.role !== "manager") return;
+    const runTasks = () => {
+      api.applyRecurringExpenses().catch(() => {});
+      api.runAutoBackup().catch(() => {});
+    };
+    runTasks();
+    const timer = setInterval(runTasks, 60 * 60 * 1000);
+    return () => clearInterval(timer);
+  }, [user, stage]);
+
   // Quick search: Ctrl+K (or Cmd+K) opens the search box. "/" does the same when not typing.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -223,7 +237,7 @@ function App() {
         onView={goView}
         onLogout={logout}
       >
-      {view === "home" && <Dashboard manager={manager} />}
+      {view === "home" && <Dashboard manager={manager} onView={goView} />}
       {view === "members" && (
         <Members martialArts={martialArts} manager={manager} clubName={clubName} />
       )}

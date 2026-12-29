@@ -392,7 +392,7 @@ pub fn add_subscription(
         Some(p) if !p.trim().is_empty() => p.trim().to_string(),
         _ => today.clone(),
     };
-    match end_date.map(|e| e.trim().to_string()).filter(|e| !e.is_empty()) {
+    let end = match end_date.map(|e| e.trim().to_string()).filter(|e| !e.is_empty()) {
         Some(end) => sell_subscription_inner(
             &conn,
             member_id,
@@ -415,7 +415,28 @@ pub fn add_subscription(
             None,
             amount,
         ),
-    }
+    }?;
+    let member_name: String = conn
+        .query_row(
+            "SELECT TRIM(COALESCE(first_name, '') || ' ' || COALESCE(last_name, '')) FROM members WHERE id = ?1",
+            params![member_id],
+            |r| r.get(0),
+        )
+        .unwrap_or_default();
+    let saved_amount: i64 = conn
+        .query_row(
+            "SELECT amount FROM subscriptions WHERE member_id = ?1 ORDER BY id DESC LIMIT 1",
+            params![member_id],
+            |r| r.get(0),
+        )
+        .unwrap_or(0);
+    crate::audit::log(
+        &conn,
+        user.id,
+        "subscription_added",
+        &format!("{member_name} · {saved_amount}"),
+    );
+    Ok(end)
 }
 
 #[tauri::command]
@@ -432,7 +453,20 @@ pub fn list_member_subscriptions(
 pub fn void_subscription(id: i64, state: State<AppState>) -> Result<(), String> {
     let user = require_manager(&state)?;
     let conn = state.db.lock().map_err(err)?;
-    void_subscription_inner(&conn, id, user.id)
+    let info: Option<(String, i64)> = conn
+        .query_row(
+            "SELECT TRIM(COALESCE(m.first_name, '') || ' ' || COALESCE(m.last_name, '')), s.amount
+             FROM subscriptions s JOIN members m ON m.id = s.member_id WHERE s.id = ?1",
+            params![id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()
+        .map_err(err)?;
+    void_subscription_inner(&conn, id, user.id)?;
+    if let Some((name, amount)) = info {
+        crate::audit::log(&conn, user.id, "subscription_voided", &format!("{name} · {amount}"));
+    }
+    Ok(())
 }
 
 #[cfg(test)]

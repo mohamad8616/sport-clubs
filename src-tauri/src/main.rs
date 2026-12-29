@@ -2,6 +2,7 @@
 
 mod accounts;
 mod access;
+mod audit;
 mod auth;
 mod backup;
 mod billing;
@@ -71,6 +72,8 @@ fn main() {
             members::check_in_many,
             members::list_today_check_ins,
             members::member_history,
+            members::smart_alerts,
+            audit::list_audit_log,
             users::list_staff,
             users::create_receptionist,
             users::remove_receptionist,
@@ -99,6 +102,8 @@ fn main() {
             prefs::set_theme,
             prefs::get_font_size,
             prefs::set_font_size,
+            prefs::get_receptionist_discount_limit,
+            prefs::set_receptionist_discount_limit,
             profile::get_profile,
             profile::save_profile,
             datefix::bad_dates_overview,
@@ -110,11 +115,19 @@ fn main() {
             finance::list_expenses,
             finance::add_expense,
             finance::delete_expense,
+            finance::list_recurring_expenses,
+            finance::add_recurring_expense,
+            finance::set_recurring_expense_active,
+            finance::delete_recurring_expense,
+            finance::apply_recurring_expenses,
             finance::report,
             reports::business_reports,
             backup::backup_database,
             backup::restore_database,
             backup::export_text_file,
+            backup::get_auto_backup,
+            backup::set_auto_backup,
+            backup::run_auto_backup,
             income::list_services,
             income::add_service,
             income::update_service_price,

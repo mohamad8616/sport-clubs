@@ -2,7 +2,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
-use crate::access::require_user;
+use crate::access::{require_manager, require_user};
 use crate::AppState;
 
 #[derive(Serialize)]
@@ -245,7 +245,7 @@ fn list_members_inner(conn: &Connection, raw: &str) -> Result<Vec<Member>, Strin
 
 #[tauri::command]
 pub fn create_member(input: MemberInput, state: State<AppState>) -> Result<i64, String> {
-    require_user(&state)?;
+    let user = require_user(&state)?;
     let (first, last) = clean_name(&input)?;
     let phone = clean_phone(&input.phone)?;
     let conn = state.db.lock().map_err(err)?;
@@ -255,12 +255,15 @@ pub fn create_member(input: MemberInput, state: State<AppState>) -> Result<i64, 
         params![first, last, input.is_guest as i64, phone],
     )
     .map_err(err)?;
-    Ok(conn.last_insert_rowid())
+    let id = conn.last_insert_rowid();
+    let name = format!("{} {}", first, last).trim().to_string();
+    crate::audit::log(&conn, user.id, "member_created", &name);
+    Ok(id)
 }
 
 #[tauri::command]
 pub fn update_member(id: i64, input: MemberInput, state: State<AppState>) -> Result<(), String> {
-    require_user(&state)?;
+    let user = require_user(&state)?;
     let (first, last) = clean_name(&input)?;
     let phone = clean_phone(&input.phone)?;
     let conn = state.db.lock().map_err(err)?;
@@ -273,12 +276,14 @@ pub fn update_member(id: i64, input: MemberInput, state: State<AppState>) -> Res
     if changed == 0 {
         return Err("err_member_not_found".into());
     }
+    let name = format!("{} {}", first, last).trim().to_string();
+    crate::audit::log(&conn, user.id, "member_updated", &name);
     Ok(())
 }
 
 #[tauri::command]
 pub fn set_member_active(id: i64, active: bool, state: State<AppState>) -> Result<(), String> {
-    require_user(&state)?;
+    let user = require_user(&state)?;
     let conn = state.db.lock().map_err(err)?;
     let changed = conn
         .execute(
@@ -289,6 +294,19 @@ pub fn set_member_active(id: i64, active: bool, state: State<AppState>) -> Resul
     if changed == 0 {
         return Err("err_member_not_found".into());
     }
+    let name: String = conn
+        .query_row(
+            "SELECT TRIM(COALESCE(first_name, '') || ' ' || COALESCE(last_name, '')) FROM members WHERE id = ?1",
+            params![id],
+            |r| r.get(0),
+        )
+        .unwrap_or_default();
+    crate::audit::log(
+        &conn,
+        user.id,
+        if active { "member_activated" } else { "member_deactivated" },
+        &name,
+    );
     Ok(())
 }
 
@@ -594,6 +612,146 @@ pub fn member_history(member_id: i64, state: State<AppState>) -> Result<MemberHi
     member_history_inner(&conn, member_id)
 }
 
+#[derive(Serialize)]
+pub struct DebtAlert {
+    pub id: i64,
+    pub member_id: i64,
+    pub member_name: String,
+    pub title: String,
+    pub remaining: i64,
+    pub incurred_on: String,
+    pub days_old: i64,
+}
+
+#[derive(Serialize)]
+pub struct UnrenewedAlert {
+    pub member_id: i64,
+    pub member_name: String,
+    pub phone: String,
+    pub end_date: Option<String>,
+    pub days_overdue: i64,
+}
+
+#[derive(Serialize)]
+pub struct LowStockAlert {
+    pub id: i64,
+    pub name: String,
+    pub stock_qty: i64,
+    pub min_stock: i64,
+}
+
+#[derive(Serialize)]
+pub struct SmartAlerts {
+    pub old_debts: Vec<DebtAlert>,
+    pub unrenewed: Vec<UnrenewedAlert>,
+    pub low_stock: Vec<LowStockAlert>,
+}
+
+/// Smart alerts for managers: old unpaid debts (30 days or more), active members with an expired
+/// or missing subscription, and active products at or below their minimum stock.
+fn smart_alerts_inner(conn: &Connection) -> Result<SmartAlerts, String> {
+    let old_debts: Vec<DebtAlert> = {
+        let mut stmt = conn
+            .prepare(
+                "SELECT d.id, d.member_id,
+                        TRIM(COALESCE(m.first_name, '') || ' ' || COALESCE(m.last_name, '')),
+                        d.title,
+                        d.amount - COALESCE((SELECT SUM(p.amount) FROM debt_payments p
+                                             WHERE p.debt_id = d.id AND p.voided_at IS NULL), 0),
+                        d.incurred_on,
+                        CAST(julianday(date('now', 'localtime')) - julianday(d.incurred_on) AS INTEGER) AS days_old
+                 FROM debts d JOIN members m ON m.id = d.member_id
+                 WHERE d.voided_at IS NULL
+                   AND d.amount - COALESCE((SELECT SUM(p.amount) FROM debt_payments p
+                                            WHERE p.debt_id = d.id AND p.voided_at IS NULL), 0) > 0
+                   AND CAST(julianday(date('now', 'localtime')) - julianday(d.incurred_on) AS INTEGER) >= 30
+                 ORDER BY days_old DESC, d.id",
+            )
+            .map_err(err)?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok(DebtAlert {
+                    id: r.get(0)?,
+                    member_id: r.get(1)?,
+                    member_name: r.get(2)?,
+                    title: r.get(3)?,
+                    remaining: r.get(4)?,
+                    incurred_on: r.get(5)?,
+                    days_old: r.get(6)?,
+                })
+            })
+            .map_err(err)?;
+        rows.collect::<rusqlite::Result<Vec<_>>>().map_err(err)?
+    };
+
+    let unrenewed: Vec<UnrenewedAlert> = {
+        let mut stmt = conn
+            .prepare(
+                "SELECT m.id, TRIM(COALESCE(m.first_name, '') || ' ' || COALESCE(m.last_name, '')),
+                        m.phone, x.end_date,
+                        CASE WHEN x.end_date IS NULL THEN 0
+                             ELSE CAST(julianday(date('now', 'localtime')) - julianday(x.end_date) AS INTEGER)
+                        END
+                 FROM members m
+                 LEFT JOIN (SELECT member_id, MAX(end_date) AS end_date
+                            FROM subscriptions WHERE voided_at IS NULL GROUP BY member_id) x
+                   ON x.member_id = m.id
+                 WHERE m.active = 1 AND m.is_guest = 0
+                   AND (x.end_date IS NULL OR x.end_date < date('now', 'localtime'))
+                 ORDER BY (x.end_date IS NULL), x.end_date, m.id
+                 LIMIT 100",
+            )
+            .map_err(err)?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok(UnrenewedAlert {
+                    member_id: r.get(0)?,
+                    member_name: r.get(1)?,
+                    phone: r.get(2)?,
+                    end_date: r.get(3)?,
+                    days_overdue: r.get(4)?,
+                })
+            })
+            .map_err(err)?;
+        rows.collect::<rusqlite::Result<Vec<_>>>().map_err(err)?
+    };
+
+    let low_stock: Vec<LowStockAlert> = {
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, name, stock_qty, min_stock FROM products
+                 WHERE active = 1 AND stock_qty <= min_stock
+                 ORDER BY (min_stock - stock_qty) DESC, name LIMIT 100",
+            )
+            .map_err(err)?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok(LowStockAlert {
+                    id: r.get(0)?,
+                    name: r.get(1)?,
+                    stock_qty: r.get(2)?,
+                    min_stock: r.get(3)?,
+                })
+            })
+            .map_err(err)?;
+        rows.collect::<rusqlite::Result<Vec<_>>>().map_err(err)?
+    };
+
+    Ok(SmartAlerts {
+        old_debts,
+        unrenewed,
+        low_stock,
+    })
+}
+
+/// Dashboard alert list for managers. Manager only.
+#[tauri::command]
+pub fn smart_alerts(state: State<AppState>) -> Result<SmartAlerts, String> {
+    require_manager(&state)?;
+    let conn = state.db.lock().map_err(err)?;
+    smart_alerts_inner(&conn)
+}
+
 /// Summary for the Dashboard: counts, expiring memberships (for follow-up calls), and today's totals.
 #[tauri::command]
 pub fn dashboard_summary(days: Option<i64>, state: State<AppState>) -> Result<DashboardSummary, String> {
@@ -821,5 +979,31 @@ mod tests {
         assert_eq!(h.payments[0].date, "2026-06-01");
         assert!(h.payments.windows(2).all(|w| w[0].date >= w[1].date));
         assert_eq!(member_history_inner(&c, 999).err().unwrap(), "err_member_not_found");
+    }
+
+    #[test]
+    fn smart_alerts_find_old_debts_unrenewed_members_and_low_stock() {
+        let c = Connection::open_in_memory().unwrap();
+        crate::db::init(&c).unwrap();
+        c.execute_batch(
+            "INSERT INTO members (id, first_name, last_name, active, is_guest) VALUES
+                (1, 'Old', 'Debt', 1, 0), (2, 'No', 'Renew', 1, 0), (3, 'Fresh', 'Paid', 1, 0), (4, 'Guest', 'G', 1, 1);
+             INSERT INTO debts (id, member_id, title, amount, incurred_on)
+                VALUES (1, 1, 'Unpaid', 500000, date('now','localtime','-40 days'));
+             INSERT INTO debt_payments (debt_id, member_id, paid_on, amount) VALUES (1, 1, date('now','localtime','-10 days'), 200000);
+             INSERT INTO subscriptions (member_id, start_date, months, end_date, plan_key, amount, paid_on)
+                VALUES (3, date('now','localtime','-10 days'), 1, date('now','localtime','+20 days'), 'public', 2000000, date('now','localtime','-10 days'));
+             INSERT INTO products (id, name, sale_price, active, stock_qty, min_stock) VALUES
+                (1, 'Water', 10000, 1, 2, 3), (2, 'Towel', 100000, 1, 10, 2), (3, 'Old', 5000, 0, 0, 5);",
+        )
+        .unwrap();
+        let a = smart_alerts_inner(&c).unwrap();
+        assert_eq!(a.old_debts.len(), 1);
+        assert_eq!(a.old_debts[0].remaining, 300000);
+        assert!(a.old_debts[0].days_old >= 30);
+        let unrenewed: Vec<i64> = a.unrenewed.iter().map(|m| m.member_id).collect();
+        assert!(unrenewed.contains(&2) && !unrenewed.contains(&3) && !unrenewed.contains(&4));
+        assert_eq!(a.low_stock.len(), 1);
+        assert_eq!(a.low_stock[0].name, "Water");
     }
 }

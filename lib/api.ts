@@ -633,6 +633,69 @@ export interface StockMovement {
   balance_value: number;
 }
 
+export interface RecurringExpense {
+  id: number;
+  title: string;
+  category: string;
+  amount: number;
+  day_of_month: number;
+  active: boolean;
+  last_added_month: string;
+}
+
+export interface RecurringInput {
+  title: string;
+  category: string;
+  amount: number;
+  day_of_month: number;
+}
+
+export interface AutoBackup {
+  enabled: boolean;
+  frequency: "daily" | "weekly";
+  folder: string;
+  last_backup: string;
+}
+
+export interface DebtAlert {
+  id: number;
+  member_id: number;
+  member_name: string;
+  title: string;
+  remaining: number;
+  incurred_on: string;
+  days_old: number;
+}
+
+export interface UnrenewedAlert {
+  member_id: number;
+  member_name: string;
+  phone: string;
+  end_date: string | null;
+  days_overdue: number;
+}
+
+export interface LowStockAlert {
+  id: number;
+  name: string;
+  stock_qty: number;
+  min_stock: number;
+}
+
+export interface SmartAlerts {
+  old_debts: DebtAlert[];
+  unrenewed: UnrenewedAlert[];
+  low_stock: LowStockAlert[];
+}
+
+export interface AuditRow {
+  id: number;
+  at: string;
+  username: string;
+  action: string;
+  details: string;
+}
+
 export const api = {
   getAppState: () => invoke<AppStateInfo>("get_app_state"),
   setLanguage: (language: Lang) => invoke<void>("set_language", { language }),
@@ -793,4 +856,22 @@ export const api = {
     invoke<ProductReport>("product_report", { from, to }),
   listStockMovements: (productId: number) =>
     invoke<StockMovement[]>("list_stock_movements", { productId }),
+
+  smartAlerts: () => invoke<SmartAlerts>("smart_alerts"),
+  listAuditLog: (limit = 100) => invoke<AuditRow[]>("list_audit_log", { limit }),
+  getAutoBackup: () => invoke<AutoBackup>("get_auto_backup"),
+  setAutoBackup: (enabled: boolean, frequency: "daily" | "weekly", folder: string) =>
+    invoke<void>("set_auto_backup", { enabled, frequency, folder }),
+  runAutoBackup: () => invoke<string | null>("run_auto_backup"),
+  listRecurringExpenses: () => invoke<RecurringExpense[]>("list_recurring_expenses"),
+  addRecurringExpense: (input: RecurringInput) =>
+    invoke<number>("add_recurring_expense", { input }),
+  setRecurringExpenseActive: (id: number, active: boolean) =>
+    invoke<void>("set_recurring_expense_active", { id, active }),
+  deleteRecurringExpense: (id: number) => invoke<void>("delete_recurring_expense", { id }),
+  applyRecurringExpenses: () => invoke<number>("apply_recurring_expenses"),
+  getReceptionistDiscountLimit: () =>
+    invoke<number>("get_receptionist_discount_limit"),
+  setReceptionistDiscountLimit: (limit: number) =>
+    invoke<void>("set_receptionist_discount_limit", { limit }),
 };

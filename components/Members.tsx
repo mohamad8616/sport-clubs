@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { api, Billing, ClassInfo, Member, MemberHistory, MemberPaymentRow, Plan, SubscriptionRow } from "@/lib/api";
 import { saveCsvFile } from "@/lib/csv";
+import { saveExcelFile } from "@/lib/excel";
 import { useConfirm } from "@/lib/confirm";
 import { useI18n } from "@/lib/i18n";
 import { addDaysIso, addJalaliMonths, billedMonths, formatDate, toEnglishDigits, toPersianDigits } from "@/lib/jalali";
@@ -440,6 +441,37 @@ export function Members({
     }
   }
 
+  async function exportMembersExcel() {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const rows: (string | number)[][] = [
+        [
+          t("first_name"),
+          t("last_name"),
+          t("member_phone"),
+          t("col_status"),
+          t("col_end_date"),
+          t("debt_remaining_amount"),
+        ],
+        ...visible.map((m) => [
+          m.first_name,
+          m.last_name,
+          m.phone,
+          t(`status_${m.payment_status}`),
+          m.end_date ? formatDate(m.end_date, lang) : "",
+          m.debt_total,
+        ]),
+      ];
+      const saved = await saveExcelFile(t("export_excel"), t("members_title"), "gym-members.xls", rows);
+      if (saved) toast.success(t("toast_exported"));
+    } catch (e) {
+      toast.error(errorText(e));
+    } finally {
+      setExporting(false);
+    }
+  }
+
   async function toggleActive(m: Member) {
     const ok = await run(
       () => api.setMemberActive(m.id, !m.active),
@@ -460,6 +492,9 @@ export function Members({
         <div className="inline-form">
           <button type="button" className="btn" disabled={visible.length === 0} onClick={() => setPrintList(true)}>
             {t("print_members_list")}
+          </button>
+          <button type="button" className="btn" disabled={exporting || visible.length === 0} onClick={exportMembersExcel}>
+            {t("export_excel")}
           </button>
           <button type="button" className="btn" disabled={exporting || visible.length === 0} onClick={exportMembersCsv}>
             {t("export_csv")}

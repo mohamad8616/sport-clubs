@@ -2,7 +2,7 @@
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useConfirm } from "@/lib/confirm";
-import { api, DebtsOverview, Expense, Plan, Report } from "@/lib/api";
+import { api, DebtsOverview, Expense, Plan, RecurringExpense, Report } from "@/lib/api";
 import { planLabelByKey } from "@/lib/plans";
 import { useI18n } from "@/lib/i18n";
 import { currentJalali, jalaliMonthBounds, toIso } from "@/lib/period";
@@ -10,6 +10,7 @@ import { formatToman, parseMoneyInput } from "@/lib/money";
 import { num } from "@/lib/time";
 import { FA_MONTHS } from "@/lib/jalali";
 import { saveCsvFile } from "@/lib/csv";
+import { saveExcelFile } from "@/lib/excel";
 import { MoneyInput, useAction, useErrorText, useSaveShortcut } from "./common";
 import { useToast } from "./Toast";
 import { OtherIncome } from "./OtherIncome";
@@ -64,7 +65,7 @@ export function Finance({ clubName }: { clubName: string }) {
   const [hideExpenses, setHideExpenses] = useState(true);
   const toast = useToast();
 
-  async function exportReport() {
+  async function exportReport(kind: "csv" | "excel") {
     if (!report || exporting) return;
     setExporting(true);
     try {
@@ -92,12 +93,22 @@ export function Finance({ clubName }: { clubName: string }) {
         [t("products_title"), t("report_gross_profit"), "", report.product_profit_total],
         [t("net_profit"), "", report.sales_count, report.net],
       ];
-      await saveCsvFile(
-        t("export_csv"),
-        `gym-report-${bounds.from}-to-${bounds.to}.csv`,
-        rows,
-      );
-      toast.success(t("toast_exported"));
+      if (kind === "excel") {
+        const saved = await saveExcelFile(
+          t("export_excel"),
+          t("accounting_title"),
+          `gym-report-${bounds.from}-to-${bounds.to}.xls`,
+          rows,
+        );
+        if (saved) toast.success(t("toast_exported"));
+      } else {
+        const saved = await saveCsvFile(
+          t("export_csv"),
+          `gym-report-${bounds.from}-to-${bounds.to}.csv`,
+          rows,
+        );
+        if (saved) toast.success(t("toast_exported"));
+      }
     } catch (e) {
       toast.error(errorText(e));
     } finally {
@@ -117,6 +128,16 @@ export function Finance({ clubName }: { clubName: string }) {
       /* storage unavailable */
     }
   }, [jy, jm]);
+
+  // Add monthly repeating expenses that are due when the accounting screen opens.
+  useEffect(() => {
+    api
+      .applyRecurringExpenses()
+      .then((n) => {
+        if (n > 0) setVersion((v) => v + 1);
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -157,9 +178,14 @@ export function Finance({ clubName }: { clubName: string }) {
       <div className="row">
         <h1>{t("accounting_title")}</h1>
         {report && (
-          <button type="button" className="btn" disabled={exporting} onClick={exportReport}>
-            {t("export_csv")}
-          </button>
+          <div className="inline-form">
+            <button type="button" className="btn" disabled={exporting} onClick={() => void exportReport("excel")}>
+              {t("export_excel")}
+            </button>
+            <button type="button" className="btn" disabled={exporting} onClick={() => void exportReport("csv")}>
+              {t("export_csv")}
+            </button>
+          </div>
         )}
       </div>
       <div className="row">
@@ -366,6 +392,8 @@ export function Finance({ clubName }: { clubName: string }) {
           ))}
         </div>
       )}
+
+      <RecurringExpensesPanel onApplied={() => setVersion((v) => v + 1)} />
     </section>
   );
 }
@@ -483,5 +511,142 @@ function ExpenseForm({ from, to, onSaved }: { from: string; to: string; onSaved:
         </button>
       </div>
     </form>
+  );
+}
+
+/** Monthly repeating expense templates, for example rent on day 1 of every month. */
+function RecurringExpensesPanel({ onApplied }: { onApplied: () => void }) {
+  const { t, lang } = useI18n();
+  const errorText = useErrorText();
+  const confirm = useConfirm();
+  const toast = useToast();
+  const [rows, setRows] = useState<RecurringExpense[]>([]);
+  const [title, setTitle] = useState("");
+  const [category, setCategory] = useState("rent");
+  const [amount, setAmount] = useState("");
+  const [day, setDay] = useState("1");
+  const [busy, setBusy] = useState(false);
+
+  const load = () => {
+    api
+      .listRecurringExpenses()
+      .then(setRows)
+      .catch((e) => toast.error(errorText(e)));
+  };
+
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function add(e: FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    const amt = parseMoneyInput(amount);
+    const dom = Number(day);
+    if (!title.trim() || amt <= 0 || !Number.isInteger(dom) || dom < 1 || dom > 28) {
+      toast.error(t("err_recurring"));
+      return;
+    }
+    setBusy(true);
+    try {
+      await api.addRecurringExpense({ title: title.trim(), category, amount: amt, day_of_month: dom });
+      const n = await api.applyRecurringExpenses();
+      setTitle("");
+      setAmount("");
+      toast.success(n > 0 ? t("toast_recurring_added_applied", { n: num(n, lang) }) : t("toast_recurring_added"));
+      load();
+      onApplied();
+    } catch (err) {
+      toast.error(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function toggle(r: RecurringExpense) {
+    try {
+      await api.setRecurringExpenseActive(r.id, !r.active);
+      load();
+    } catch (err) {
+      toast.error(errorText(err));
+    }
+  }
+
+  async function remove(r: RecurringExpense) {
+    if (!(await confirm(t("confirm_delete_recurring"), t("delete")))) return;
+    try {
+      await api.deleteRecurringExpense(r.id);
+      load();
+    } catch (err) {
+      toast.error(errorText(err));
+    }
+  }
+
+  return (
+    <div className="panel">
+      <h2 className="subtitle">{t("recurring_title")}</h2>
+      <p className="muted small">{t("recurring_note")}</p>
+      <form className="inline-form" onSubmit={add}>
+        <input
+          className="input"
+          aria-label={t("expense_title")}
+          placeholder={t("expense_title")}
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+        />
+        <Select
+          ariaLabel={t("expense_category")}
+          value={category}
+          onChange={setCategory}
+          options={CATEGORIES.map((c) => ({ value: c, label: t(`cat_${c}`) }))}
+        />
+        <MoneyInput id="rec-amount" value={amount} onChange={setAmount} />
+        <input
+          className="input"
+          style={{ maxWidth: 100 }}
+          type="number"
+          min={1}
+          max={28}
+          dir="ltr"
+          aria-label={t("recurring_day")}
+          value={day}
+          onChange={(e) => setDay(e.target.value)}
+        />
+        <button type="submit" className="btn btn-primary" disabled={busy}>
+          {t("add_recurring")}
+        </button>
+      </form>
+      <p className="muted small">{t("recurring_day_hint")}</p>
+      {rows.length === 0 ? (
+        <p className="muted small">{t("recurring_empty")}</p>
+      ) : (
+        <div className="list">
+          {rows.map((r) => (
+            <div key={r.id} className="list-item">
+              <div>
+                <strong>{r.title}</strong>
+                <div className="muted small">
+                  {t(`cat_${r.category}`)} ·{" "}
+                  {t("recurring_each_month", {
+                    day: num(r.day_of_month, lang),
+                    amount: formatToman(r.amount, lang),
+                  })}
+                  {!r.active ? ` · ${t("status_inactive")}` : ""}
+                </div>
+              </div>
+              <div className="actions">
+                <button type="button" className="btn btn-small" onClick={() => toggle(r)}>
+                  {r.active ? t("status_active") : t("status_inactive")}
+                </button>
+                <button type="button" className="btn btn-small btn-danger" onClick={() => remove(r)}>
+                  {t("delete")}
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }

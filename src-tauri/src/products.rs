@@ -1291,14 +1291,66 @@ pub fn list_product_purchases(from: String, to: String, state: State<AppState>) 
 pub fn add_product_sale(input: SaleInput, state: State<AppState>) -> Result<i64, String> {
     let user = require_user(&state)?;
     let conn = state.db.lock().map_err(err)?;
-    add_sale_inner(&conn, &input, user.id)
+    // Receptionists may only give a discount up to the manager's limit.
+    if user.role == "receptionist" {
+        let limit = crate::prefs::receptionist_discount_limit(&conn).map_err(err)?;
+        if input.discount > limit {
+            return Err("err_discount_limit".into());
+        }
+    }
+    let id = add_sale_inner(&conn, &input, user.id)?;
+    let who = sale_customer_label(&conn, &input);
+    let total: i64 = conn
+        .query_row("SELECT total FROM product_sales WHERE id = ?1", params![id], |r| r.get(0))
+        .unwrap_or(0);
+    crate::audit::log(&conn, user.id, "product_sale_added", &format!("{who} · {total}"));
+    Ok(id)
+}
+
+fn sale_customer_label(conn: &Connection, input: &SaleInput) -> String {
+    let name = input.customer_name.trim();
+    if !name.is_empty() {
+        return name.to_string();
+    }
+    if let Some(mid) = input.member_id {
+        let full: Option<String> = conn
+            .query_row(
+                "SELECT TRIM(COALESCE(first_name, '') || ' ' || COALESCE(last_name, '')) FROM members WHERE id = ?1",
+                params![mid],
+                |r| r.get(0),
+            )
+            .optional()
+            .ok()
+            .flatten();
+        if let Some(full) = full.filter(|s| !s.trim().is_empty()) {
+            return full;
+        }
+    }
+    "—".to_string()
 }
 
 #[tauri::command]
 pub fn void_product_sale(id: i64, state: State<AppState>) -> Result<(), String> {
     let user = require_manager(&state)?;
     let conn = state.db.lock().map_err(err)?;
-    void_sale_inner(&conn, id, user.id)
+    let info: Option<(String, String, i64)> = conn
+        .query_row(
+            "SELECT COALESCE(NULLIF(TRIM(s.customer_name), ''),
+                            TRIM(COALESCE(m.first_name, '') || ' ' || COALESCE(m.last_name, '')), '—'),
+                    s.sold_on, s.total
+             FROM product_sales s LEFT JOIN members m ON m.id = s.member_id
+             WHERE s.id = ?1",
+            params![id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .optional()
+        .map_err(err)?;
+    void_sale_inner(&conn, id, user.id)?;
+    let label = info
+        .map(|(who, _date, total)| format!("{who} · {total}"))
+        .unwrap_or_default();
+    crate::audit::log(&conn, user.id, "product_sale_voided", &label);
+    Ok(())
 }
 
 #[tauri::command]

@@ -473,7 +473,15 @@ pub fn add_debt(input: DebtInput, state: State<AppState>) -> Result<i64, String>
     let user = require_user(&state)?;
     let conn = state.db.lock().map_err(err)?;
     let today = local_today(&conn)?;
-    add_debt_inner(&conn, &input, user.id, &today)
+    let id = add_debt_inner(&conn, &input, user.id, &today)?;
+    let name = member_name(&conn, input.member_id)?.unwrap_or_default();
+    crate::audit::log(
+        &conn,
+        user.id,
+        "debt_added",
+        &format!("{} · {} · {}", name, input.title.trim(), input.amount),
+    );
+    Ok(id)
 }
 
 #[tauri::command]
@@ -481,21 +489,71 @@ pub fn record_debt_payment(input: DebtPaymentInput, state: State<AppState>) -> R
     let user = require_user(&state)?;
     let conn = state.db.lock().map_err(err)?;
     let today = local_today(&conn)?;
-    record_payment_inner(&conn, &input, user.id, &today)
+    let remaining = record_payment_inner(&conn, &input, user.id, &today)?;
+    let info: Option<(String, String)> = conn
+        .query_row(
+            "SELECT TRIM(COALESCE(m.first_name, '') || ' ' || COALESCE(m.last_name, '')), d.title
+             FROM debts d JOIN members m ON m.id = d.member_id WHERE d.id = ?1",
+            params![input.debt_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()
+        .map_err(err)?;
+    if let Some((name, title)) = info {
+        crate::audit::log(
+            &conn,
+            user.id,
+            "debt_payment_recorded",
+            &format!("{name} · {title} · {}", input.amount),
+        );
+    }
+    Ok(remaining)
 }
 
 #[tauri::command]
 pub fn void_debt(id: i64, state: State<AppState>) -> Result<(), String> {
     let user = require_manager(&state)?;
     let conn = state.db.lock().map_err(err)?;
-    void_debt_inner(&conn, id, user.id)
+    let info: Option<(String, String, i64)> = conn
+        .query_row(
+            "SELECT TRIM(COALESCE(m.first_name, '') || ' ' || COALESCE(m.last_name, '')), d.title, d.amount
+             FROM debts d JOIN members m ON m.id = d.member_id WHERE d.id = ?1",
+            params![id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .optional()
+        .map_err(err)?;
+    void_debt_inner(&conn, id, user.id)?;
+    if let Some((name, title, amount)) = info {
+        crate::audit::log(&conn, user.id, "debt_voided", &format!("{name} · {title} · {amount}"));
+    }
+    Ok(())
 }
 
 #[tauri::command]
 pub fn void_debt_payment(id: i64, state: State<AppState>) -> Result<(), String> {
     let user = require_manager(&state)?;
     let conn = state.db.lock().map_err(err)?;
-    void_payment_inner(&conn, id, user.id)
+    let info: Option<(String, String, i64)> = conn
+        .query_row(
+            "SELECT TRIM(COALESCE(m.first_name, '') || ' ' || COALESCE(m.last_name, '')), d.title, p.amount
+             FROM debt_payments p JOIN debts d ON d.id = p.debt_id
+             JOIN members m ON m.id = p.member_id WHERE p.id = ?1",
+            params![id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .optional()
+        .map_err(err)?;
+    void_payment_inner(&conn, id, user.id)?;
+    if let Some((name, title, amount)) = info {
+        crate::audit::log(
+            &conn,
+            user.id,
+            "debt_payment_voided",
+            &format!("{name} · {title} · {amount}"),
+        );
+    }
+    Ok(())
 }
 
 #[tauri::command]

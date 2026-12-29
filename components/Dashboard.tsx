@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { api, DashboardSummary } from "@/lib/api";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { api, DashboardSummary, SmartAlerts } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
-import { formatDate, toPersianDigits } from "@/lib/jalali";
+import { formatDate, toEnglishDigits, toPersianDigits } from "@/lib/jalali";
 import { formatToman } from "@/lib/money";
 import { fullName } from "@/lib/names";
 import { num } from "@/lib/time";
@@ -12,9 +13,16 @@ import { AmountToggleButton, HIDDEN_NUMBER } from "./AmountToggle";
 import { BadDatesPanel } from "./DateFix";
 import { Select } from "./Select";
 import { useToast } from "./Toast";
+import type { View } from "./Shell";
 
 /** Home screen: live club counts, today's finances (managers), and an expiring-member call list. */
-export function Dashboard({ manager }: { manager: boolean }) {
+export function Dashboard({
+  manager,
+  onView,
+}: {
+  manager: boolean;
+  onView?: (view: View) => void;
+}) {
   const { t, lang } = useI18n();
   const errorText = useErrorText();
   const toast = useToast();
@@ -28,6 +36,7 @@ export function Dashboard({ manager }: { manager: boolean }) {
     return 7;
   });
   const [data, setData] = useState<DashboardSummary | null>(null);
+  const [alerts, setAlerts] = useState<SmartAlerts | null>(null);
   // Today's money amounts start hidden; the manager can show them with the button.
   const [hideNumbers, setHideNumbers] = useState(true);
   const [error, setError] = useState("");
@@ -45,6 +54,14 @@ export function Dashboard({ manager }: { manager: boolean }) {
       }
     }
     load();
+    if (manager) {
+      api
+        .smartAlerts()
+        .then((a) => {
+          if (!cancelled) setAlerts(a);
+        })
+        .catch(() => {});
+    }
     const timer = setInterval(load, 30000);
     return () => {
       cancelled = true;
@@ -72,6 +89,32 @@ export function Dashboard({ manager }: { manager: boolean }) {
     try {
       await navigator.clipboard.writeText(text);
       toast.success(t("toast_reminder_copied"));
+    } catch {
+      toast.error(t("toast_copy_failed"));
+    }
+  }
+
+  async function sendWhatsApp(phone: string, text: string) {
+    const digits = toEnglishDigits(phone).replace(/\D/g, "");
+    if (!digits) {
+      toast.error(t("err_phone"));
+      return;
+    }
+    try {
+      await openUrl(`https://wa.me/${digits}?text=${encodeURIComponent(text)}`);
+    } catch {
+      toast.error(t("toast_copy_failed"));
+    }
+  }
+
+  async function sendSms(phone: string, text: string) {
+    const clean = toEnglishDigits(phone).replace(/[^\d+]/g, "");
+    if (!clean) {
+      toast.error(t("err_phone"));
+      return;
+    }
+    try {
+      await openUrl(`sms:${clean}?body=${encodeURIComponent(text)}`);
     } catch {
       toast.error(t("toast_copy_failed"));
     }
@@ -133,6 +176,97 @@ export function Dashboard({ manager }: { manager: boolean }) {
 
           {manager && <BadDatesPanel />}
 
+          {manager && alerts && (
+            <div className="panel">
+              <div className="block-head">
+                <h2 className="subtitle">{t("alerts_title")}</h2>
+              </div>
+              <p className="muted small">{t("alerts_note")}</p>
+              <div className="alert-grid">
+                <div className="stat">
+                  <span className="stat-label">{t("alerts_old_debts")}</span>
+                  <span className="stat-value">{num(alerts.old_debts.length, lang)}</span>
+                  <button type="button" className="btn btn-small" onClick={() => onView?.("accounting")}>
+                    {t("alerts_open")}
+                  </button>
+                </div>
+                <div className="stat">
+                  <span className="stat-label">{t("alerts_unrenewed")}</span>
+                  <span className="stat-value">{num(alerts.unrenewed.length, lang)}</span>
+                  <button type="button" className="btn btn-small" onClick={() => onView?.("members")}>
+                    {t("alerts_open")}
+                  </button>
+                </div>
+                <div className="stat">
+                  <span className="stat-label">{t("alerts_low_stock")}</span>
+                  <span className="stat-value">{num(alerts.low_stock.length, lang)}</span>
+                  <button type="button" className="btn btn-small" onClick={() => onView?.("products")}>
+                    {t("alerts_open")}
+                  </button>
+                </div>
+              </div>
+              {alerts.old_debts.length === 0 && alerts.unrenewed.length === 0 && alerts.low_stock.length === 0 && (
+                <p className="muted small">{t("alerts_none")}</p>
+              )}
+              {alerts.old_debts.length > 0 && (
+                <>
+                  <h3 className="report-h3">{t("alerts_old_debts")}</h3>
+                  <div className="list">
+                    {alerts.old_debts.slice(0, 5).map((d) => (
+                      <div key={d.id} className="list-item">
+                        <span>
+                          <strong>{d.member_name}</strong> · {d.title}
+                        </span>
+                        <span className="muted small">
+                          {hideNumbers ? HIDDEN_NUMBER : formatToman(d.remaining, lang)} ·{" "}
+                          {t("alerts_days_old", { n: digit(d.days_old) })}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+              {alerts.unrenewed.length > 0 && (
+                <>
+                  <h3 className="report-h3">{t("alerts_unrenewed")}</h3>
+                  <div className="list">
+                    {alerts.unrenewed.slice(0, 5).map((u) => (
+                      <div key={u.member_id} className="list-item">
+                        <span>
+                          <strong>{u.member_name}</strong>
+                          {u.phone ? ` · ${u.phone}` : ""}
+                        </span>
+                        <span className="muted small">
+                          {u.end_date
+                            ? t("alerts_overdue", { n: digit(Math.max(0, u.days_overdue)) })
+                            : t("alerts_no_subscription")}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+              {alerts.low_stock.length > 0 && (
+                <>
+                  <h3 className="report-h3">{t("alerts_low_stock")}</h3>
+                  <div className="list">
+                    {alerts.low_stock.slice(0, 5).map((p) => (
+                      <div key={p.id} className="list-item">
+                        <strong>{p.name}</strong>
+                        <span className="muted small">
+                          {t("alerts_stock", {
+                            stock: digit(p.stock_qty),
+                            min: digit(p.min_stock),
+                          })}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+
           <div className="panel">
             <div className="row">
               <h2 className="subtitle">{t("dash_expiring_title")}</h2>
@@ -185,13 +319,29 @@ export function Dashboard({ manager }: { manager: boolean }) {
                         <span className="pill next">{t("dash_days_left", { n: digit(r.days_left) })}</span>
                       </td>
                       <td className="num">
-                        <button
-                          type="button"
-                          className="btn btn-small"
-                          onClick={() => void copyText(reminderText(r))}
-                        >
-                          {t("reminder_copy")}
-                        </button>
+                        <span className="actions">
+                          <button
+                            type="button"
+                            className="btn btn-small"
+                            onClick={() => void sendWhatsApp(r.phone, reminderText(r))}
+                          >
+                            {t("reminder_whatsapp")}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-small"
+                            onClick={() => void sendSms(r.phone, reminderText(r))}
+                          >
+                            {t("reminder_sms")}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-small"
+                            onClick={() => void copyText(reminderText(r))}
+                          >
+                            {t("reminder_copy")}
+                          </button>
+                        </span>
                       </td>
                     </tr>
                   ))}

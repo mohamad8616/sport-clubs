@@ -635,5 +635,17 @@
   "filter_all_classes": "All classes",
   "clear_filters": "Clear filters",
   "members_showing": "Showing {shown} of {total} members",
-  "no_members_filtered": "No members match the current filters."
+  "no_members_filtered": "No members match the current filters.",
+  "roster_hide_status": "Hide payment status",
+  "roster_show_status": "Show payment status",
+  "roster_status_toggle_hint": "Hide or show the payment status of all members in this class.",
+  "plan_name": "Plan name",
+  "plan_price": "Monthly price",
+  "add_plan": "Add plan",
+  "toast_plan_added": "Plan added.",
+  "err_plan_name": "Enter a plan name (up to 40 characters).",
+  "default_plan": "Default subscription plan",
+  "no_default_plan": "No default plan",
+  "class_default_plan_note": "Optional. When a member of this class pays, this plan is selected by default.",
+  "class_default_plan_hint": "Plan of the member's class default."
 }

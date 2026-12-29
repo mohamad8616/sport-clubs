@@ -15,6 +15,8 @@ pub struct ClassInfo {
     pub end_time: String,
     pub duration_minutes: i64,
     pub member_count: i64,
+    /// Subscription plan used by default when a member of this class pays.
+    pub default_plan_key: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -23,6 +25,7 @@ pub struct ClassInput {
     pub weekdays: Vec<i64>,
     pub start_time: String,
     pub end_time: String,
+    pub default_plan_key: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -68,8 +71,11 @@ fn format_hhmm(total: i64) -> String {
     format!("{:02}:{:02}", t / 60, t % 60)
 }
 
-/// Validates a class. Returns (name, sorted days, start "HH:MM", duration in minutes).
-fn clean_class(input: &ClassInput) -> Result<(String, Vec<i64>, String, i64), String> {
+/// Validates a class. Returns (name, sorted days, start "HH:MM", duration in minutes, default plan).
+fn clean_class(
+    input: &ClassInput,
+    conn: &Connection,
+) -> Result<(String, Vec<i64>, String, i64, Option<String>), String> {
     let name = input.name.trim().to_string();
     if name.is_empty() || name.chars().count() > 60 {
         return Err("err_class_name".into());
@@ -93,7 +99,23 @@ fn clean_class(input: &ClassInput) -> Result<(String, Vec<i64>, String, i64), St
     if !(30..=240).contains(&duration) {
         return Err("err_class_duration".into());
     }
-    Ok((name, days, format_hhmm(start), duration))
+    let default_plan_key = match input.default_plan_key.as_deref().map(str::trim) {
+        Some(k) if !k.is_empty() => {
+            let exists: i64 = conn
+                .query_row(
+                    "SELECT COUNT(*) FROM plans WHERE key = ?1",
+                    params![k],
+                    |r| r.get(0),
+                )
+                .map_err(err)?;
+            if exists == 0 {
+                return Err("err_plan_not_found".into());
+            }
+            Some(k.to_string())
+        }
+        _ => None,
+    };
+    Ok((name, days, format_hhmm(start), duration, default_plan_key))
 }
 
 fn weekdays_of(conn: &Connection, class_id: i64) -> rusqlite::Result<Vec<i64>> {
@@ -104,12 +126,19 @@ fn weekdays_of(conn: &Connection, class_id: i64) -> rusqlite::Result<Vec<i64>> {
 }
 
 fn class_info(conn: &Connection, id: i64) -> rusqlite::Result<ClassInfo> {
-    let (name, start_time, duration_minutes, member_count): (String, String, i64, i64) = conn.query_row(
+    let (name, start_time, duration_minutes, member_count, default_plan_key): (
+        String,
+        String,
+        i64,
+        i64,
+        Option<String>,
+    ) = conn.query_row(
         "SELECT c.name, c.start_time, c.duration_minutes,
-                (SELECT COUNT(*) FROM member_classes mc WHERE mc.class_id = c.id)
+                (SELECT COUNT(*) FROM member_classes mc WHERE mc.class_id = c.id),
+                c.default_plan_key
          FROM classes c WHERE c.id = ?1",
         params![id],
-        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
     )?;
     let start_min = parse_hhmm(&start_time).unwrap_or(0);
     Ok(ClassInfo {
@@ -120,6 +149,7 @@ fn class_info(conn: &Connection, id: i64) -> rusqlite::Result<ClassInfo> {
         start_time,
         duration_minutes,
         member_count,
+        default_plan_key,
     })
 }
 
@@ -190,12 +220,13 @@ pub fn list_classes(state: State<AppState>) -> Result<Vec<ClassInfo>, String> {
 #[tauri::command]
 pub fn create_class(input: ClassInput, state: State<AppState>) -> Result<i64, String> {
     require_manager(&state)?;
-    let (name, days, start, duration) = clean_class(&input)?;
     let mut conn = state.db.lock().map_err(err)?;
+    let (name, days, start, duration, default_plan_key) = clean_class(&input, &conn)?;
     let tx = conn.transaction().map_err(err)?;
     tx.execute(
-        "INSERT INTO classes (name, weekday, start_time, duration_minutes) VALUES (?1, ?2, ?3, ?4)",
-        params![name, days[0], start, duration],
+        "INSERT INTO classes (name, weekday, start_time, duration_minutes, default_plan_key)
+         VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![name, days[0], start, duration, default_plan_key],
     )
     .map_err(err)?;
     let id = tx.last_insert_rowid();
@@ -213,14 +244,15 @@ pub fn create_class(input: ClassInput, state: State<AppState>) -> Result<i64, St
 #[tauri::command]
 pub fn update_class(id: i64, input: ClassInput, state: State<AppState>) -> Result<(), String> {
     require_manager(&state)?;
-    let (name, days, start, duration) = clean_class(&input)?;
     let mut conn = state.db.lock().map_err(err)?;
+    let (name, days, start, duration, default_plan_key) = clean_class(&input, &conn)?;
     let tx = conn.transaction().map_err(err)?;
     let changed = tx
         .execute(
-            "UPDATE classes SET name = ?1, weekday = ?2, start_time = ?3, duration_minutes = ?4
-             WHERE id = ?5",
-            params![name, days[0], start, duration, id],
+            "UPDATE classes SET name = ?1, weekday = ?2, start_time = ?3, duration_minutes = ?4,
+                    default_plan_key = ?5
+             WHERE id = ?6",
+            params![name, days[0], start, duration, default_plan_key, id],
         )
         .map_err(err)?;
     if changed == 0 {
@@ -456,20 +488,27 @@ mod tests {
             weekdays: vec![2, 0, 2],
             start_time: start.into(),
             end_time: end.into(),
+            default_plan_key: None,
         }
     }
 
     #[test]
     fn class_validation() {
-        let (name, days, start, minutes) = clean_class(&input("14:50", "16:05")).unwrap();
-        assert_eq!((name.as_str(), days, start.as_str(), minutes), ("Boxing", vec![0, 2], "14:50", 75));
-        assert_eq!(clean_class(&input("16:00", "16:00")).unwrap_err(), "err_class_end");
-        assert_eq!(clean_class(&input("17:00", "16:00")).unwrap_err(), "err_class_end");
-        assert_eq!(clean_class(&input("16:00", "16:20")).unwrap_err(), "err_class_duration");
-        assert_eq!(clean_class(&input("08:00", "13:00")).unwrap_err(), "err_class_duration");
-        assert_eq!(clean_class(&input("25:00", "26:00")).unwrap_err(), "err_class_time");
+        let c = setup();
+        let (name, days, start, minutes, plan) = clean_class(&input("14:50", "16:05"), &c).unwrap();
+        assert_eq!((name.as_str(), days, start.as_str(), minutes, plan), ("Boxing", vec![0, 2], "14:50", 75, None));
+        assert_eq!(clean_class(&input("16:00", "16:00"), &c).unwrap_err(), "err_class_end");
+        assert_eq!(clean_class(&input("17:00", "16:00"), &c).unwrap_err(), "err_class_end");
+        assert_eq!(clean_class(&input("16:00", "16:20"), &c).unwrap_err(), "err_class_duration");
+        assert_eq!(clean_class(&input("08:00", "13:00"), &c).unwrap_err(), "err_class_duration");
+        assert_eq!(clean_class(&input("25:00", "26:00"), &c).unwrap_err(), "err_class_time");
         let mut no_days = input("10:00", "11:00");
         no_days.weekdays.clear();
-        assert_eq!(clean_class(&no_days).unwrap_err(), "err_class_days");
+        assert_eq!(clean_class(&no_days, &c).unwrap_err(), "err_class_days");
+        let mut with_plan = input("10:00", "11:00");
+        with_plan.default_plan_key = Some("vip".into());
+        assert_eq!(clean_class(&with_plan, &c).unwrap().4.as_deref(), Some("vip"));
+        with_plan.default_plan_key = Some("nope".into());
+        assert_eq!(clean_class(&with_plan, &c).unwrap_err(), "err_plan_not_found");
     }
 }

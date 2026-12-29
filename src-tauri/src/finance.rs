@@ -9,6 +9,8 @@ use crate::AppState;
 #[derive(Serialize)]
 pub struct Plan {
     pub key: String,
+    /// Empty for the built-in plans (their names come from the language files).
+    pub name: String,
     pub price_toman: i64,
 }
 
@@ -96,8 +98,8 @@ pub fn list_plans(state: State<AppState>) -> Result<Vec<Plan>, String> {
     let conn = state.db.lock().map_err(err)?;
     let mut stmt = conn
         .prepare(
-            "SELECT key, price_toman FROM plans
-             ORDER BY CASE key WHEN 'public' THEN 0 WHEN 'half_vip' THEN 1 ELSE 2 END",
+            "SELECT key, price_toman, name FROM plans
+             ORDER BY CASE key WHEN 'public' THEN 0 WHEN 'half_vip' THEN 1 WHEN 'vip' THEN 2 ELSE 3 END, rowid",
         )
         .map_err(err)?;
     let rows = stmt
@@ -105,11 +107,50 @@ pub fn list_plans(state: State<AppState>) -> Result<Vec<Plan>, String> {
             Ok(Plan {
                 key: r.get(0)?,
                 price_toman: r.get(1)?,
+                name: r.get(2)?,
             })
         })
         .map_err(err)?;
     let out: rusqlite::Result<Vec<Plan>> = rows.collect();
     out.map_err(err)
+}
+
+/// Adds a new subscription plan with a manager-chosen name and monthly price.
+#[tauri::command]
+pub fn create_plan(name: String, price: i64, state: State<AppState>) -> Result<Plan, String> {
+    require_manager(&state)?;
+    let name = name.trim().to_string();
+    if name.is_empty() || name.chars().count() > 40 {
+        return Err("err_plan_name".into());
+    }
+    if !(0..=MAX_AMOUNT).contains(&price) {
+        return Err("err_amount".into());
+    }
+    let conn = state.db.lock().map_err(err)?;
+    let mut key = String::new();
+    for n in 1..=10_000i64 {
+        let candidate = format!("custom_{n}");
+        let taken: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM plans WHERE key = ?1",
+                params![candidate],
+                |r| r.get(0),
+            )
+            .map_err(err)?;
+        if taken == 0 {
+            key = candidate;
+            break;
+        }
+    }
+    if key.is_empty() {
+        return Err("err_generic".into());
+    }
+    conn.execute(
+        "INSERT INTO plans (key, price_toman, name) VALUES (?1, ?2, ?3)",
+        params![key, price, name],
+    )
+    .map_err(err)?;
+    Ok(Plan { key, name, price_toman: price })
 }
 
 #[tauri::command]

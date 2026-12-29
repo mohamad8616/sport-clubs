@@ -7,6 +7,7 @@ import { useI18n } from "@/lib/i18n";
 import { formatDate } from "@/lib/jalali";
 import { formatMoneyInput, formatToman, parseMoneyInput } from "@/lib/money";
 import { fullName } from "@/lib/names";
+import { planLabel, planLabelByKey } from "@/lib/plans";
 import { toIso } from "@/lib/period";
 import { num } from "@/lib/time";
 import { MoneyInput, useAction, useErrorText, useSaveShortcut } from "./common";
@@ -140,7 +141,7 @@ export function DebtForm({
               { value: "", label: t("debt_custom_amount") },
               ...plans.map((p) => ({
                 value: p.key,
-                label: `${t(`plan_${p.key}`)} · ${formatToman(p.price_toman, lang)}`,
+                label: `${planLabel(t, p)} · ${formatToman(p.price_toman, lang)}`,
               })),
             ]}
           />
@@ -197,11 +198,13 @@ export function DebtItem({
   debt,
   manager,
   showMember,
+  plans,
   onChanged,
 }: {
   debt: DebtRow;
   manager: boolean;
   showMember: boolean;
+  plans: Plan[];
   onChanged: () => void;
 }) {
   const { t, lang } = useI18n();
@@ -272,7 +275,7 @@ export function DebtItem({
             {showMember && <>{debt.member_name} · </>}
             {t("debt_date")}: {formatDate(debt.incurred_on, lang)}
             {debt.plan_key && debt.months
-              ? ` · ${t(`plan_${debt.plan_key}`)} · ${t("month_option", { n: num(debt.months, lang) })}`
+              ? ` · ${planLabelByKey(t, debt.plan_key, plans)} · ${t("month_option", { n: num(debt.months, lang) })}`
               : ""}
             {debt.created_by ? ` · ${t("debt_recorded_by", { name: debt.created_by })}` : ""}
           </div>
@@ -412,7 +415,7 @@ export function MemberDebts({
       ) : (
         <div className="stack">
           {debts.map((d) => (
-            <DebtItem key={d.id} debt={d} manager={manager} showMember={false} onChanged={onChanged} />
+            <DebtItem key={d.id} debt={d} manager={manager} showMember={false} plans={plans} onChanged={onChanged} />
           ))}
         </div>
       )}
@@ -475,7 +478,7 @@ export function AccountingDebts({
           ) : (
             <div className="stack">
               {overview.debts.map((d) => (
-                <DebtItem key={d.id} debt={d} manager showMember onChanged={onChanged} />
+                <DebtItem key={d.id} debt={d} manager showMember plans={plans} onChanged={onChanged} />
               ))}
             </div>
           )}

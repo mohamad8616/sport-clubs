@@ -10,6 +10,8 @@ export interface ReceiptData {
   id: number;
   memberName: string;
   planKey: string;
+  /** Display name for custom plans; built-in plans use the translated key. */
+  planName?: string;
   months: number;
   amount: number;
   startDate: string;
@@ -68,7 +70,7 @@ export function ReceiptModal({
             </div>
             <div>
               <dt>{t("receipt_plan")}</dt>
-              <dd>{t(`plan_${receipt.planKey}`)}</dd>
+              <dd>{receipt.planName || t(`plan_${receipt.planKey}`)}</dd>
             </div>
             <div>
               <dt>{t("receipt_months")}</dt>

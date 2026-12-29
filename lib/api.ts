@@ -104,6 +104,8 @@ export interface ClassInfo {
   end_time: string;
   duration_minutes: number;
   member_count: number;
+  /** Subscription plan used by default when a member of this class pays. */
+  default_plan_key: string | null;
 }
 
 export interface ClassInput {
@@ -111,6 +113,7 @@ export interface ClassInput {
   weekdays: number[];
   start_time: string;
   end_time: string;
+  default_plan_key?: string | null;
 }
 
 export interface RosterEntry {
@@ -209,6 +212,8 @@ export interface AccountInfo {
 
 export interface Plan {
   key: string;
+  /** Empty for the built-in plans; custom plans have the name the manager chose. */
+  name: string;
   price_toman: number;
 }
 
@@ -533,6 +538,7 @@ export const api = {
   currentClass: () => invoke<CurrentClass>("current_class"),
 
   listPlans: () => invoke<Plan[]>("list_plans"),
+  createPlan: (name: string, price: number) => invoke<Plan>("create_plan", { name, price }),
   updatePlanPrice: (key: string, price: number) =>
     invoke<void>("update_plan_price", { key, price }),
   listExpenses: (from: string, to: string) =>

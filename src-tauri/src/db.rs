@@ -72,7 +72,8 @@ pub fn init(conn: &Connection) -> Result<()> {
             name             TEXT NOT NULL,
             weekday          INTEGER NOT NULL CHECK (weekday BETWEEN 0 AND 6),
             start_time       TEXT NOT NULL,
-            duration_minutes INTEGER NOT NULL CHECK (duration_minutes BETWEEN 30 AND 240)
+            duration_minutes INTEGER NOT NULL CHECK (duration_minutes BETWEEN 30 AND 240),
+            default_plan_key TEXT
          );
 
          CREATE TABLE IF NOT EXISTS class_days (
@@ -88,7 +89,8 @@ pub fn init(conn: &Connection) -> Result<()> {
 
          CREATE TABLE IF NOT EXISTS plans (
             key         TEXT PRIMARY KEY,
-            price_toman INTEGER NOT NULL DEFAULT 0 CHECK (price_toman >= 0)
+            price_toman INTEGER NOT NULL DEFAULT 0 CHECK (price_toman >= 0),
+            name        TEXT NOT NULL DEFAULT ''
          );
 
          CREATE TABLE IF NOT EXISTS expenses (
@@ -255,6 +257,8 @@ pub fn init(conn: &Connection) -> Result<()> {
     // Upgrades for databases created by earlier versions.
     ensure_column(conn, "members", "is_guest", "INTEGER NOT NULL DEFAULT 0")?;
     ensure_column(conn, "members", "phone", "TEXT NOT NULL DEFAULT ''")?;
+    ensure_column(conn, "plans", "name", "TEXT NOT NULL DEFAULT ''")?;
+    ensure_column(conn, "classes", "default_plan_key", "TEXT")?;
     ensure_column(conn, "subscriptions", "plan_key", "TEXT NOT NULL DEFAULT 'public'")?;
     ensure_column(conn, "subscriptions", "amount", "INTEGER NOT NULL DEFAULT 0")?;
     ensure_column(conn, "subscriptions", "created_at", "TEXT NOT NULL DEFAULT ''")?;

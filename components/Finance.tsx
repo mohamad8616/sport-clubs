@@ -2,7 +2,8 @@
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useConfirm } from "@/lib/confirm";
-import { api, DebtsOverview, Expense, Report } from "@/lib/api";
+import { api, DebtsOverview, Expense, Plan, Report } from "@/lib/api";
+import { planLabelByKey } from "@/lib/plans";
 import { useI18n } from "@/lib/i18n";
 import { currentJalali, jalaliMonthBounds, toIso } from "@/lib/period";
 import { formatToman, parseMoneyInput } from "@/lib/money";
@@ -26,6 +27,7 @@ export function Finance() {
   const [jy, setJy] = useState(today.jy);
   const [jm, setJm] = useState(today.jm);
   const [report, setReport] = useState<Report | null>(null);
+  const [plans, setPlans] = useState<Plan[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [overview, setOverview] = useState<DebtsOverview | null>(null);
   const [error, setError] = useState("");
@@ -41,7 +43,7 @@ export function Finance() {
         [t("csv_col_section"), t("csv_col_item"), t("csv_col_count"), t("expense_amount")],
         ...report.income_by_plan.map((p) => [
           t("income_by_plan"),
-          t(`plan_${p.plan_key}`),
+          planLabelByKey(t, p.plan_key, plans),
           p.count,
           p.amount,
         ]),
@@ -82,12 +84,14 @@ export function Finance() {
       api.report(bounds.from, bounds.to),
       api.listExpenses(bounds.from, bounds.to),
       api.debtsOverview(bounds.from, bounds.to),
+      api.listPlans(),
     ])
-      .then(([r, e, o]) => {
+      .then(([r, e, o, p]) => {
         if (cancelled) return;
         setReport(r);
         setExpenses(e);
         setOverview(o);
+        setPlans(p);
         setError("");
       })
       .catch((e) => {
@@ -190,7 +194,7 @@ export function Finance() {
                   <tbody>
                     {report.income_by_plan.map((p) => (
                       <tr key={p.plan_key}>
-                        <td>{t(`plan_${p.plan_key}`)}</td>
+                        <td>{planLabelByKey(t, p.plan_key, plans)}</td>
                         <td className="muted small">{t("sales_count", { n: num(p.count, lang) })}</td>
                         <td className="num">{formatToman(p.amount, lang)}</td>
                       </tr>

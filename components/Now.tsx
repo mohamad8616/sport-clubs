@@ -5,12 +5,13 @@ import { api, CurrentClass } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { formatTime } from "@/lib/time";
 import { useErrorText } from "./common";
-import { RosterRow } from "./RosterRow";
+import { RosterRow, StatusToggleButton } from "./RosterRow";
 
 export function Now() {
   const { t, lang } = useI18n();
   const errorText = useErrorText();
   const [data, setData] = useState<CurrentClass | null>(null);
+  const [showStatus, setShowStatus] = useState(true);
   const [error, setError] = useState("");
 
   async function load() {
@@ -71,13 +72,18 @@ export function Now() {
             {formatTime(data.class.start_time, lang)} – {formatTime(data.class.end_time, lang)}
           </p>
 
-          <h3 className="block-title">{t("roster_title", { name: data.class.name })}</h3>
+          <div className="block-head">
+            <h3 className="block-title">{t("roster_title", { name: data.class.name })}</h3>
+            {data.roster.length > 0 && (
+              <StatusToggleButton hidden={!showStatus} onToggle={() => setShowStatus((v) => !v)} />
+            )}
+          </div>
           {data.roster.length === 0 ? (
             <p className="muted">{t("roster_empty")}</p>
           ) : (
             <div className="list">
               {data.roster.map((r) => (
-                <RosterRow key={r.member_id} r={r} />
+                <RosterRow key={r.member_id} r={r} hideStatus={!showStatus} />
               ))}
             </div>
           )}

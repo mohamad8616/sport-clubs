@@ -8,6 +8,7 @@ import { useI18n } from "@/lib/i18n";
 import { addDaysIso, addJalaliMonths, billedMonths, formatDate, toEnglishDigits, toPersianDigits } from "@/lib/jalali";
 import { formatToman } from "@/lib/money";
 import { fullName } from "@/lib/names";
+import { planLabel, planLabelByKey } from "@/lib/plans";
 import { toIso } from "@/lib/period";
 import { formatTime } from "@/lib/time";
 import { useAction, useErrorText, useSaveShortcut } from "./common";
@@ -719,6 +720,11 @@ function MemberForm({
   const today = toIso(new Date());
   const plan = plans.find((p) => p.key === planKey);
   const priceTotal = plan ? plan.price_toman * billed : 0;
+  const selectedClass = classes.find((c) => String(c.id) === classId);
+  const classDefaultPlan =
+    selectedClass?.default_plan_key && plans.some((p) => p.key === selectedClass.default_plan_key)
+      ? selectedClass.default_plan_key
+      : null;
   const showSubscription = isNew && !guest;
   const showClass = isNew && martialArts && manager;
   const created = createdId !== null;
@@ -771,6 +777,7 @@ function MemberForm({
             id: latest.id,
             memberName: fullName(first, last),
             planKey: latest.plan_key,
+            planName: planLabelByKey(t, latest.plan_key, plans),
             months: latest.months,
             amount: latest.amount,
             startDate: latest.start_date,
@@ -784,7 +791,7 @@ function MemberForm({
         await api.addDebt({
           member_id: id,
           title: t("debt_unpaid_title", {
-            plan: t(`plan_${planKey}`),
+            plan: planLabelByKey(t, planKey, plans),
             months: t("month_option", { n: num(months) }),
           }),
           amount: priceTotal,
@@ -876,7 +883,11 @@ function MemberForm({
               id="member-class"
               value={classId}
               ariaLabel={t("class_for_member")}
-              onChange={setClassId}
+              onChange={(v) => {
+                setClassId(v);
+                const key = classes.find((x) => String(x.id) === v)?.default_plan_key;
+                if (key && plans.some((p) => p.key === key)) setPlanKey(key);
+              }}
               options={[
                 { value: "", label: t("no_class") },
                 ...classes.map((c) => ({
@@ -885,6 +896,7 @@ function MemberForm({
                 })),
               ]}
             />
+          {classDefaultPlan && <span className="muted small">{t("class_default_plan_hint")}</span>}
         </div>
       )}
 
@@ -918,7 +930,7 @@ function MemberForm({
                   ariaLabel={t("subscription_plan")}
                   disabled={created}
                   onChange={setPlanKey}
-                  options={plans.map((p) => ({ value: p.key, label: t(`plan_${p.key}`) }))}
+                  options={plans.map((p) => ({ value: p.key, label: planLabel(t, p) }))}
                 />
               </div>
               <div className="field">
@@ -1018,6 +1030,7 @@ function SubscriptionHistory({
   version,
   onChanged,
   memberName,
+  plans,
   onReceipt,
 }: {
   memberId: number;
@@ -1025,6 +1038,7 @@ function SubscriptionHistory({
   version: number;
   onChanged: () => void;
   memberName: string;
+  plans: Plan[];
   onReceipt: (r: ReceiptData) => void;
 }) {
   const { t, lang } = useI18n();
@@ -1067,7 +1081,7 @@ function SubscriptionHistory({
             <div key={r.id} className={`history-row ${r.voided ? "struck" : ""}`}>
               <div>
                 <strong>
-                  {t(`plan_${r.plan_key}`)} · {t("month_option", { n: lang === "fa" ? toPersianDigits(r.months) : String(r.months) })}
+                  {planLabelByKey(t, r.plan_key, plans)} · {t("month_option", { n: lang === "fa" ? toPersianDigits(r.months) : String(r.months) })}
                 </strong>{" "}
                 <span className="num">{r.amount > 0 ? formatToman(r.amount, lang) : ""}</span>
                 <div className="muted small">
@@ -1090,6 +1104,7 @@ function SubscriptionHistory({
                         id: r.id,
                         memberName,
                         planKey: r.plan_key,
+                        planName: planLabelByKey(t, r.plan_key, plans),
                         months: r.months,
                         amount: r.amount,
                         startDate: r.start_date,
@@ -1158,8 +1173,16 @@ function MemberDetails({
       const b = await api.getMemberBilling(member.id);
       setBilling(b);
       setClassId(b.class_id === null ? "" : String(b.class_id));
-      setPlans(await api.listPlans());
-      if (martialArts) setClasses(await api.listClasses());
+      const planList = await api.listPlans();
+      setPlans(planList);
+      let classList: ClassInfo[] = [];
+      if (martialArts) {
+        classList = await api.listClasses();
+        setClasses(classList);
+      }
+      // A class can set a default plan; use it when the member pays.
+      const defaultKey = classList.find((c) => c.id === b.class_id)?.default_plan_key;
+      setPlanKey(defaultKey && planList.some((p) => p.key === defaultKey) ? defaultKey : "public");
       setError("");
     } catch (e) {
       setError(errorText(e));
@@ -1184,6 +1207,7 @@ function MemberDetails({
           id: latest.id,
           memberName: fullName(member.first_name, member.last_name),
           planKey: latest.plan_key,
+          planName: planLabelByKey(t, latest.plan_key, plans),
           months: latest.months,
           amount: latest.amount,
           startDate: latest.start_date,
@@ -1221,6 +1245,11 @@ function MemberDetails({
   const num = (n: number) => (lang === "fa" ? toPersianDigits(n) : String(n));
   const plan = plans.find((p) => p.key === planKey);
   const priceTotal = plan ? plan.price_toman * billed : 0;
+  const assignedClass = classes.find((c) => String(c.id) === classId);
+  const classDefaultPlan =
+    assignedClass?.default_plan_key && plans.some((p) => p.key === assignedClass.default_plan_key)
+      ? assignedClass.default_plan_key
+      : null;
 
   return (
     <div className="details">
@@ -1256,7 +1285,7 @@ function MemberDetails({
                   ariaLabel={t("subscription_plan")}
                   value={planKey}
                   onChange={setPlanKey}
-                  options={plans.map((p) => ({ value: p.key, label: t(`plan_${p.key}`) }))}
+                  options={plans.map((p) => ({ value: p.key, label: planLabel(t, p) }))}
                 />
                 <Select
                   ariaLabel={t("months")}
@@ -1271,6 +1300,9 @@ function MemberDetails({
                   ]}
                 />
               </div>
+              {classDefaultPlan && (
+                <span className="muted small">{t("class_default_plan_hint")}</span>
+              )}
               <div className="field">
                 <label htmlFor={`sub-paid-on-${member.id}`}>{t("payment_date")}</label>
                 <JalaliDatePicker
@@ -1347,6 +1379,7 @@ function MemberDetails({
           manager={manager}
           version={historyVersion}
           memberName={fullName(member.first_name, member.last_name)}
+          plans={plans}
           onReceipt={onReceipt}
           onChanged={() => {
             load();

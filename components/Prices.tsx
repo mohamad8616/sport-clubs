@@ -1,14 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { api, Plan } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { formatMoneyInput, parseMoneyInput } from "@/lib/money";
+import { planLabel } from "@/lib/plans";
 import { num } from "@/lib/time";
 import { MoneyInput, useAction, useErrorText } from "./common";
 import { useToast } from "./Toast";
 
-/** Manager-only editor for the monthly price of each subscription plan. */
+/** Manager-only editor for subscription plans: add a plan, set each plan's monthly price. */
 export function Prices() {
   const { t, lang } = useI18n();
   const errorText = useErrorText();
@@ -19,14 +20,19 @@ export function Prices() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [newName, setNewName] = useState("");
+  const [newPrice, setNewPrice] = useState("");
+  const [adding, setAdding] = useState(false);
+
+  function applyPlans(list: Plan[]) {
+    setPlans(list);
+    setDrafts(Object.fromEntries(list.map((x) => [x.key, formatMoneyInput(String(x.price_toman))])));
+  }
 
   useEffect(() => {
     api
       .listPlans()
-      .then((p) => {
-        setPlans(p);
-        setDrafts(Object.fromEntries(p.map((x) => [x.key, formatMoneyInput(String(x.price_toman))])));
-      })
+      .then(applyPlans)
       .catch((e) => setError(errorText(e)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -44,6 +50,33 @@ export function Prices() {
     if (ok) setPlans((prev) => prev.map((p) => (p.key === key ? { ...p, price_toman: value } : p)));
   }
 
+  async function addPlan(e: FormEvent) {
+    e.preventDefault();
+    if (adding) return;
+    const name = newName.trim();
+    if (!name) {
+      toast.error(t("err_plan_name"));
+      return;
+    }
+    const price = parseMoneyInput(newPrice);
+    if (!Number.isFinite(price) || price < 0) {
+      toast.error(t("err_amount"));
+      return;
+    }
+    setAdding(true);
+    let list: Plan[] | null = null;
+    const ok = await run(async () => {
+      await api.createPlan(name, price);
+      list = await api.listPlans();
+    }, "toast_plan_added");
+    if (ok && list) {
+      applyPlans(list);
+      setNewName("");
+      setNewPrice("");
+    }
+    setAdding(false);
+  }
+
   return (
     <div className="panel">
       <h2 className="subtitle">{t("prices_title")}</h2>
@@ -52,11 +85,11 @@ export function Prices() {
       <div className="list">
         {plans.map((p) => (
           <div key={p.key} className="list-item">
-            <strong>{t(`plan_${p.key}`)}</strong>
+            <strong>{planLabel(t, p)}</strong>
             <div className="inline-form">
               <MoneyInput
                 className="input price-input"
-                ariaLabel={t(`plan_${p.key}`)}
+                ariaLabel={planLabel(t, p)}
                 value={drafts[p.key] ?? ""}
                 onChange={(v) => setDrafts((prev) => ({ ...prev, [p.key]: v }))}
               />
@@ -76,6 +109,36 @@ export function Prices() {
           </div>
         ))}
       </div>
+
+      <form className="stack" onSubmit={addPlan}>
+        <h3 className="block-title">{t("add_plan")}</h3>
+        <div className="inline-form">
+          <div className="field">
+            <label htmlFor="new-plan-name">{t("plan_name")}</label>
+            <input
+              id="new-plan-name"
+              className="input"
+              value={newName}
+              maxLength={40}
+              onChange={(e) => setNewName(e.target.value)}
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="new-plan-price">{t("plan_price")}</label>
+            <MoneyInput
+              id="new-plan-price"
+              className="input price-input"
+              ariaLabel={t("plan_price")}
+              value={newPrice}
+              onChange={setNewPrice}
+            />
+          </div>
+          <button type="submit" className="btn btn-primary" disabled={adding || !newName.trim()}>
+            {t("add_plan")}
+          </button>
+        </div>
+      </form>
+
       {error && <p className="error">{error}</p>}
       {notice && <p className="success">{notice}</p>}
     </div>

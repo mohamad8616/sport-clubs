@@ -635,5 +635,17 @@
   "filter_all_classes": "همه کلاس‌ها",
   "clear_filters": "حذف فیلترها",
   "members_showing": "نمایش {shown} از {total} عضو",
-  "no_members_filtered": "هیچ عضوی با فیلترهای فعلی پیدا نشد."
+  "no_members_filtered": "هیچ عضوی با فیلترهای فعلی پیدا نشد.",
+  "roster_hide_status": "مخفی کردن وضعیت پرداخت",
+  "roster_show_status": "نمایش وضعیت پرداخت",
+  "roster_status_toggle_hint": "وضعیت پرداخت همه اعضای این کلاس را مخفی یا نمایش بده.",
+  "plan_name": "نام طرح",
+  "plan_price": "قیمت ماهانه",
+  "add_plan": "افزودن طرح",
+  "toast_plan_added": "طرح اضافه شد.",
+  "err_plan_name": "نام طرح را وارد کنید (حداکثر ۴۰ نویسه).",
+  "default_plan": "طرح پیش‌فرض اشتراک",
+  "no_default_plan": "بدون طرح پیش‌فرض",
+  "class_default_plan_note": "اختیاری. هنگام پرداخت اعضای این کلاس، این طرح به‌طور پیش‌فرض انتخاب می‌شود.",
+  "class_default_plan_hint": "طرح پیش‌فرض کلاس این عضو انتخاب شد."
 }

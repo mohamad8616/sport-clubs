@@ -95,6 +95,7 @@ fn main() {
             profile::get_profile,
             profile::save_profile,
             finance::list_plans,
+            finance::create_plan,
             finance::update_plan_price,
             finance::list_expenses,
             finance::add_expense,

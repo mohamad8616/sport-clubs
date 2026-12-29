@@ -1,12 +1,14 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
-import { api, ClassInfo, RosterEntry } from "@/lib/api";
+import { api, ClassInfo, Plan, RosterEntry } from "@/lib/api";
 import { useConfirm } from "@/lib/confirm";
 import { useI18n } from "@/lib/i18n";
 import { formatTime, num, toMinutes } from "@/lib/time";
+import { planLabel } from "@/lib/plans";
 import { useAction, useErrorText } from "./common";
-import { RosterRow } from "./RosterRow";
+import { RosterRow, StatusToggleButton } from "./RosterRow";
+import { Select } from "./Select";
 import { TimePicker } from "./TimePicker";
 
 const WEEK_ORDER = [6, 0, 1, 2, 3, 4, 5];
@@ -27,6 +29,7 @@ export function Classes({ manager }: { manager: boolean }) {
   const [selected, setSelected] = useState<ClassInfo | null>(null);
   const [roster, setRoster] = useState<RosterEntry[]>([]);
   const [editing, setEditing] = useState<ClassInfo | "new" | null>(null);
+  const [showStatus, setShowStatus] = useState(true);
   const [error, setError] = useState("");
 
   async function loadClasses() {
@@ -118,13 +121,18 @@ export function Classes({ manager }: { manager: boolean }) {
 
       {selected && (
         <div className="panel">
-          <h2 className="subtitle">{t("roster_title", { name: selected.name })}</h2>
+          <div className="block-head">
+            <h2 className="subtitle">{t("roster_title", { name: selected.name })}</h2>
+            {roster.length > 0 && (
+              <StatusToggleButton hidden={!showStatus} onToggle={() => setShowStatus((v) => !v)} />
+            )}
+          </div>
           {roster.length === 0 ? (
             <p className="muted">{t("roster_empty")}</p>
           ) : (
             <div className="list">
               {roster.map((r) => (
-                <RosterRow key={r.member_id} r={r} />
+                <RosterRow key={r.member_id} r={r} hideStatus={!showStatus} />
               ))}
             </div>
           )}
@@ -143,10 +151,16 @@ function ClassForm({ cls, onDone }: { cls: ClassInfo | null; onDone: () => void 
   const [days, setDays] = useState<number[]>(cls?.weekdays ?? [6]);
   const [start, setStart] = useState(cls?.start_time ?? defaults.start);
   const [end, setEnd] = useState(cls?.end_time ?? defaults.end);
+  const [plans, setPlans] = useState<Plan[]>([]);
+  const [defaultPlan, setDefaultPlan] = useState(cls?.default_plan_key ?? "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
   const minutes = toMinutes(end) - toMinutes(start);
+
+  useEffect(() => {
+    api.listPlans().then(setPlans).catch(() => {});
+  }, []);
 
   function toggleDay(d: number) {
     setDays((prev) =>
@@ -166,7 +180,13 @@ function ClassForm({ cls, onDone }: { cls: ClassInfo | null; onDone: () => void 
     }
     setBusy(true);
     setError("");
-    const input = { name, weekdays: days, start_time: start, end_time: end };
+    const input = {
+      name,
+      weekdays: days,
+      start_time: start,
+      end_time: end,
+      default_plan_key: defaultPlan || null,
+    };
     const ok = await run(
       () => (cls ? api.updateClass(cls.id, input) : api.createClass(input)),
       cls ? "toast_class_updated" : "toast_class_saved",
@@ -217,6 +237,21 @@ function ClassForm({ cls, onDone }: { cls: ClassInfo | null; onDone: () => void 
             </button>
           ))}
         </div>
+      </div>
+
+      <div className="field">
+        <label htmlFor="class-default-plan">{t("default_plan")}</label>
+        <Select
+          id="class-default-plan"
+          value={defaultPlan}
+          ariaLabel={t("default_plan")}
+          onChange={setDefaultPlan}
+          options={[
+            { value: "", label: t("no_default_plan") },
+            ...plans.map((p) => ({ value: p.key, label: planLabel(t, p) })),
+          ]}
+        />
+        <span className="muted small">{t("class_default_plan_note")}</span>
       </div>
 
       {error && <p className="error">{error}</p>}

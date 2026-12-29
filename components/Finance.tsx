@@ -34,11 +34,11 @@ export function Finance() {
   const [error, setError] = useState("");
   const [version, setVersion] = useState(0);
   const [exporting, setExporting] = useState(false);
-  const [hideSummary, setHideSummary] = useState(false);
-  const [hideByPlan, setHideByPlan] = useState(false);
-  const [hideByCategory, setHideByCategory] = useState(false);
-  const [hideProducts, setHideProducts] = useState(false);
-  const [hideExpenses, setHideExpenses] = useState(false);
+  const [hideSummary, setHideSummary] = useState(true);
+  const [hideByPlan, setHideByPlan] = useState(true);
+  const [hideByCategory, setHideByCategory] = useState(true);
+  const [hideProducts, setHideProducts] = useState(true);
+  const [hideExpenses, setHideExpenses] = useState(true);
   const toast = useToast();
 
   async function exportReport() {

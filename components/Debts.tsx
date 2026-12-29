@@ -69,6 +69,11 @@ export function DebtForm({
       ? [pickedMember, ...matchedMembers]
       : matchedMembers;
 
+  function pickMember(m: Member) {
+    setPicked(String(m.id));
+    setMemberSearch("");
+  }
+
   async function submit(e?: FormEvent) {
     e?.preventDefault();
     if (busy) return;
@@ -129,7 +134,34 @@ export function DebtForm({
               aria-label={t("debt_member_search")}
               value={memberSearch}
               onChange={(e) => setMemberSearch(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && needle !== "" && matchedMembers.length > 0) {
+                  e.preventDefault();
+                  pickMember(matchedMembers[0]);
+                }
+              }}
             />
+            {needle !== "" && matchedMembers.length > 0 && (
+              <div className="member-results" role="listbox" aria-label={t("debt_member_search")}>
+                {matchedMembers.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    role="option"
+                    aria-selected={String(m.id) === picked}
+                    className="member-result"
+                    onClick={() => pickMember(m)}
+                  >
+                    <span>{fullName(m.first_name, m.last_name)}</span>
+                    {m.debt_total > 0 && (
+                      <span className="muted small">
+                        {t("debt_badge", { amount: shown(formatToman(m.debt_total, lang)) })}
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            )}
             <Select
               id="debt-member"
               value={picked}
@@ -477,7 +509,7 @@ export function AccountingDebts({
   const confirm = useConfirm();
   const [members, setMembers] = useState<Member[]>([]);
   const [plans, setPlans] = useState<Plan[]>([]);
-  const [hidden, setHidden] = useState(false);
+  const [hidden, setHidden] = useState(true);
   const shown = (text: string) => (hidden ? HIDDEN_NUMBER : text);
 
   useEffect(() => {

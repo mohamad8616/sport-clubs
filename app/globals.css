@@ -451,6 +451,10 @@ h3, .block-title { font-size: 1.05rem; font-weight: 700; line-height: 1.5; }
 }
 .icon-btn:hover { border-color: var(--accent); }
 .roster-toggle { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.member-results { display: flex; flex-direction: column; gap: 4px; padding: 6px; max-height: 220px; overflow-y: auto; background: var(--surface); border: 1px solid var(--surface-2); border-radius: 10px; }
+.member-result { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; padding: 9px 12px; border: none; border-radius: 8px; background: transparent; color: inherit; font: inherit; font-size: 0.95rem; text-align: start; cursor: pointer; }
+.member-result:hover, .member-result:focus-visible { background: color-mix(in srgb, var(--accent) 18%, transparent); outline: none; }
+.member-result[aria-selected="true"] { color: var(--accent); font-weight: 700; }
 
 .list-item.inactive { opacity: 0.6; }
 

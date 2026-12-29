@@ -44,7 +44,7 @@ export function OtherIncome({
     return now >= from && now <= to ? now : from;
   });
   const [busy, setBusy] = useState(false);
-  const [hidden, setHidden] = useState(false);
+  const [hidden, setHidden] = useState(true);
   const shown = (text: string) => (hidden ? HIDDEN_NUMBER : text);
 
   useEffect(() => {

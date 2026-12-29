@@ -308,6 +308,10 @@ def main():
         rep_class = call("report", **{"from": today, "to": today})
         by_plan = {p["plan_key"]: p for p in rep_class["income_by_plan"]}
         assert by_plan["custom_1"]["amount"] == 2400000 and by_plan["custom_1"]["count"] == 2, by_plan
+        assert call("renew_class_members", classId=ccid, planKey="custom_1", months=1) == 3
+        assert len(call("list_member_subscriptions", memberId=km1)) == 2
+        call_err("err_class_not_found", "renew_class_members", classId=99999, planKey="custom_1", months=1)
+        call_err("err_plan_not_found", "renew_class_members", classId=ccid, planKey="nope", months=1)
 
         # ---- debts ----
         d1 = call("add_debt", input={
@@ -706,7 +710,7 @@ EXPECTED_COMMANDS = {
     "list_product_purchases", "add_product_sale", "void_product_sale", "list_product_sales",
     "get_product_sale", "product_report", "list_stock_movements",
     "bad_dates_overview", "member_bad_dates", "fix_member_dates", "business_reports",
-    "get_font_size", "set_font_size",
+    "get_font_size", "set_font_size", "renew_class_members",
 }
 
 

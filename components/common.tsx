@@ -66,6 +66,7 @@ export function MoneyInput({
   placeholder,
   ariaLabel,
   disabled,
+  onBlur,
 }: {
   id?: string;
   value: string;
@@ -74,6 +75,7 @@ export function MoneyInput({
   placeholder?: string;
   ariaLabel?: string;
   disabled?: boolean;
+  onBlur?: () => void;
 }) {
   return (
     <input
@@ -85,6 +87,7 @@ export function MoneyInput({
       placeholder={placeholder}
       aria-label={ariaLabel}
       disabled={disabled}
+      onBlur={onBlur}
       value={value}
       onChange={(e) => onChange(formatMoneyInput(e.target.value))}
     />

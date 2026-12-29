@@ -11,12 +11,22 @@ import { useErrorText } from "./common";
 import { AmountToggleButton, HIDDEN_NUMBER } from "./AmountToggle";
 import { BadDatesPanel } from "./DateFix";
 import { Select } from "./Select";
+import { useToast } from "./Toast";
 
 /** Home screen: live club counts, today's finances (managers), and an expiring-member call list. */
 export function Dashboard({ manager }: { manager: boolean }) {
   const { t, lang } = useI18n();
   const errorText = useErrorText();
-  const [days, setDays] = useState(7);
+  const toast = useToast();
+  const [days, setDays] = useState(() => {
+    try {
+      const saved = Number(localStorage.getItem("gym:dash-days"));
+      if ([7, 14, 30].includes(saved)) return saved;
+    } catch {
+      /* storage unavailable */
+    }
+    return 7;
+  });
   const [data, setData] = useState<DashboardSummary | null>(null);
   // Today's money amounts start hidden; the manager can show them with the button.
   const [hideNumbers, setHideNumbers] = useState(true);
@@ -43,7 +53,29 @@ export function Dashboard({ manager }: { manager: boolean }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [days]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem("gym:dash-days", String(days));
+    } catch {
+      /* storage unavailable */
+    }
+  }, [days]);
+
   const digit = (n: number) => (lang === "fa" ? toPersianDigits(n) : String(n));
+  const reminderText = (r: DashboardSummary["expiring"][number]) =>
+    t("reminder_message", {
+      name: fullName(r.first_name, r.last_name),
+      date: formatDate(r.end_date, lang),
+    });
+
+  async function copyText(text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success(t("toast_reminder_copied"));
+    } catch {
+      toast.error(t("toast_copy_failed"));
+    }
+  }
 
   return (
     <section className="section">
@@ -82,7 +114,7 @@ export function Dashboard({ manager }: { manager: boolean }) {
                   {hideNumbers ? HIDDEN_NUMBER : formatToman(data.today_expenses, lang)}
                 </span>
                 {data.today_product_profit !== 0 && (
-                  <span className="muted small">
+                  <span className="muted small advanced-hint">
                     {t("dash_products_profit", {
                       amount: hideNumbers
                         ? HIDDEN_NUMBER
@@ -105,6 +137,15 @@ export function Dashboard({ manager }: { manager: boolean }) {
             <div className="row">
               <h2 className="subtitle">{t("dash_expiring_title")}</h2>
               <div className="inline-form">
+                {data.expiring.length > 0 && (
+                  <button
+                    type="button"
+                    className="btn btn-small"
+                    onClick={() => void copyText(data.expiring.map(reminderText).join("\n"))}
+                  >
+                    {t("reminder_copy_all")}
+                  </button>
+                )}
                 <Select
                   ariaLabel={t("dash_expiring_title")}
                   value={String(days)}
@@ -127,6 +168,7 @@ export function Dashboard({ manager }: { manager: boolean }) {
                     <th>{t("dash_col_phone")}</th>
                     <th>{t("dash_col_end")}</th>
                     <th>{t("dash_col_left")}</th>
+                    <th />
                   </tr>
                 </thead>
                 <tbody>
@@ -141,6 +183,15 @@ export function Dashboard({ manager }: { manager: boolean }) {
                       <td>{formatDate(r.end_date, lang)}</td>
                       <td>
                         <span className="pill next">{t("dash_days_left", { n: digit(r.days_left) })}</span>
+                      </td>
+                      <td className="num">
+                        <button
+                          type="button"
+                          className="btn btn-small"
+                          onClick={() => void copyText(reminderText(r))}
+                        >
+                          {t("reminder_copy")}
+                        </button>
                       </td>
                     </tr>
                   ))}

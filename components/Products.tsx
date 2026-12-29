@@ -24,8 +24,49 @@ import { Select } from "./Select";
 import { useToast } from "./Toast";
 
 const CATEGORIES = ["beverage", "sportswear", "equipment", "supplement", "other"];
+const PRODUCTS_STATE_KEY = "gym:products-state";
+const PRODUCTS_TAB_KEY = "gym:products-tab";
 
 type Tab = "sell" | "products" | "purchases" | "history" | "report";
+
+/** Restores the last selected tab and month; a quick-search jump can override the tab. */
+function loadProductsState(today: { jy: number; jm: number }, manager: boolean) {
+  let quickTab = "";
+  let savedTab = "sell";
+  let jy = today.jy;
+  let jm = today.jm;
+  try {
+    quickTab = localStorage.getItem(PRODUCTS_TAB_KEY) ?? "";
+    if (quickTab) localStorage.removeItem(PRODUCTS_TAB_KEY);
+    const raw = localStorage.getItem(PRODUCTS_STATE_KEY);
+    if (raw) {
+      const p = JSON.parse(raw) as { tab?: string; jy?: number; jm?: number };
+      if (typeof p.tab === "string") savedTab = p.tab;
+      if (
+        Number.isInteger(p.jy) &&
+        Number.isInteger(p.jm) &&
+        (p.jm as number) >= 1 &&
+        (p.jm as number) <= 12 &&
+        (p.jy as number) >= today.jy - 5 &&
+        (p.jy as number) <= today.jy + 2
+      ) {
+        jy = p.jy as number;
+        jm = p.jm as number;
+      }
+    }
+  } catch {
+    /* storage unavailable */
+  }
+  const allowed: Tab[] = manager
+    ? ["sell", "products", "purchases", "history", "report"]
+    : ["sell", "history"];
+  const chosen = (allowed as string[]).includes(quickTab)
+    ? quickTab
+    : (allowed as string[]).includes(savedTab)
+      ? savedTab
+      : "sell";
+  return { tab: chosen as Tab, jy, jm };
+}
 
 function parseQty(raw: string): number {
   const digits = toEnglishDigits(raw).replace(/[^0-9]/g, "");
@@ -38,10 +79,12 @@ export function Products({ manager, clubName }: { manager: boolean; clubName: st
   const { t, lang } = useI18n();
   const errorText = useErrorText();
   const today = currentJalali();
-  const [tab, setTab] = useState<Tab>("sell");
-  const [jy, setJy] = useState(today.jy);
-  const [jm, setJm] = useState(today.jm);
+  const [initial] = useState(() => loadProductsState(today, manager));
+  const [tab, setTab] = useState<Tab>(initial.tab);
+  const [jy, setJy] = useState(initial.jy);
+  const [jm, setJm] = useState(initial.jm);
   const bounds = useMemo(() => jalaliMonthBounds(jy, jm), [jy, jm]);
+  const [loading, setLoading] = useState(false);
 
   const [products, setProducts] = useState<Product[]>([]);
   const [sales, setSales] = useState<SaleRow[]>([]);
@@ -76,6 +119,7 @@ export function Products({ manager, clubName }: { manager: boolean; clubName: st
 
   useEffect(() => {
     let cancelled = false;
+    setLoading(true);
     if (tab === "history") {
       api
         .listProductSales(bounds.from, bounds.to)
@@ -85,7 +129,8 @@ export function Products({ manager, clubName }: { manager: boolean; clubName: st
             setError("");
           }
         })
-        .catch((e) => !cancelled && setError(errorText(e)));
+        .catch((e) => !cancelled && setError(errorText(e)))
+        .finally(() => !cancelled && setLoading(false));
     } else if (tab === "purchases" && manager) {
       api
         .listProductPurchases(bounds.from, bounds.to)
@@ -95,7 +140,8 @@ export function Products({ manager, clubName }: { manager: boolean; clubName: st
             setError("");
           }
         })
-        .catch((e) => !cancelled && setError(errorText(e)));
+        .catch((e) => !cancelled && setError(errorText(e)))
+        .finally(() => !cancelled && setLoading(false));
     } else if (tab === "report" && manager) {
       api
         .productReport(bounds.from, bounds.to)
@@ -105,13 +151,36 @@ export function Products({ manager, clubName }: { manager: boolean; clubName: st
             setError("");
           }
         })
-        .catch((e) => !cancelled && setError(errorText(e)));
+        .catch((e) => !cancelled && setError(errorText(e)))
+        .finally(() => !cancelled && setLoading(false));
+    } else {
+      setLoading(false);
     }
     return () => {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab, bounds.from, bounds.to, version, manager]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(PRODUCTS_STATE_KEY, JSON.stringify({ tab, jy, jm }));
+    } catch {
+      /* storage unavailable */
+    }
+  }, [tab, jy, jm]);
+
+  useEffect(() => {
+    function onQuick(e: Event) {
+      const wanted = (e as CustomEvent<string>).detail;
+      const allowed: Tab[] = manager
+        ? ["sell", "products", "purchases", "history", "report"]
+        : ["sell", "history"];
+      if ((allowed as string[]).includes(wanted)) setTab(wanted as Tab);
+    }
+    window.addEventListener("gym:products-tab", onQuick);
+    return () => window.removeEventListener("gym:products-tab", onQuick);
+  }, [manager]);
 
   const changed = () => setVersion((v) => v + 1);
   const monthName = (m: number) => (lang === "fa" ? FA_MONTHS[m - 1] : t(`jmonth_${m}`));
@@ -162,6 +231,7 @@ export function Products({ manager, clubName }: { manager: boolean; clubName: st
       )}
 
       {error && <p className="error">{error}</p>}
+      {loading && <p className="muted">{t("loading")}</p>}
 
       {tab === "sell" && (
         <SellTab products={products} manager={manager} onChanged={changed} onReceipt={setReceipt} />
@@ -561,6 +631,9 @@ function ProductsTab({ products, onChanged }: { products: Product[]; onChanged: 
   const [price, setPrice] = useState("");
   const [minStock, setMinStock] = useState("0");
   const [busy, setBusy] = useState(false);
+  const [nameTouched, setNameTouched] = useState(false);
+  const nameError =
+    nameTouched && (name.trim() === "" || name.trim().length > 80) ? t("err_product_name") : "";
 
   const [ledgerFor, setLedgerFor] = useState<number | null>(null);
   const [ledger, setLedger] = useState<Record<number, StockMovement[]>>({});
@@ -574,6 +647,7 @@ function ProductsTab({ products, onChanged }: { products: Product[]; onChanged: 
     setBarcode("");
     setPrice("");
     setMinStock("0");
+    setNameTouched(false);
   }
 
   function startEdit(p: Product) {
@@ -589,8 +663,8 @@ function ProductsTab({ products, onChanged }: { products: Product[]; onChanged: 
   async function submit(e?: FormEvent) {
     e?.preventDefault();
     if (busy) return;
-    if (!name.trim()) {
-      toast.error(t("err_product_name"));
+    setNameTouched(true);
+    if (!name.trim() || name.trim().length > 80) {
       return;
     }
     const input = {
@@ -655,7 +729,7 @@ function ProductsTab({ products, onChanged }: { products: Product[]; onChanged: 
     <>
       <form className="panel" onSubmit={submit}>
         <h2 className="subtitle">{editingId === null ? t("product_add") : t("product_edit")}</h2>
-        <p className="muted small">{t("product_catalog_note")}</p>
+        <p className="muted small advanced-hint">{t("product_catalog_note")}</p>
         <div className="grid-2">
           <div className="field">
             <label htmlFor="prod-name">{t("product_name")}</label>
@@ -664,8 +738,16 @@ function ProductsTab({ products, onChanged }: { products: Product[]; onChanged: 
               className="input"
               value={name}
               onChange={(e) => setName(e.target.value)}
+              onBlur={() => setNameTouched(true)}
+              aria-invalid={!!nameError}
+              aria-describedby={nameError ? "prod-name-error" : undefined}
               required
             />
+            {nameError && (
+              <p id="prod-name-error" className="field-error" role="alert">
+                {nameError}
+              </p>
+            )}
           </div>
           <div className="field">
             <label htmlFor="prod-category">{t("product_category")}</label>

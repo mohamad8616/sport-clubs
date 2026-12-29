@@ -1,14 +1,16 @@
 "use client";
 
-import { ReactNode, useEffect, useState } from "react";
+import { ReactNode, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { api, BusinessReports, Plan } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
-import { FA_MONTHS, formatDate, KU_MONTHS } from "@/lib/jalali";
+import { addDaysIso, FA_MONTHS, formatDate, KU_MONTHS } from "@/lib/jalali";
+import { toIso } from "@/lib/period";
 import { formatToman } from "@/lib/money";
 import { num } from "@/lib/time";
 import { planLabelByKey } from "@/lib/plans";
 import { useErrorText } from "./common";
+import { JalaliDatePicker } from "./JalaliDatePicker";
 
 const KINDS = [
   "pnl",
@@ -44,10 +46,35 @@ export function BusinessReportsPanel({
   const [plans, setPlans] = useState<Plan[]>([]);
   const [error, setError] = useState("");
   const [active, setActive] = useState<ReportKind | null>(null);
+  const [rangeFrom, setRangeFrom] = useState(from);
+  const [rangeTo, setRangeTo] = useState(to);
+  const today = toIso(new Date());
+
+  // Follow the selected month unless the manager sets a custom date range.
+  useEffect(() => {
+    setRangeFrom(from);
+    setRangeTo(to);
+  }, [from, to]);
+
+  const prev = useMemo(() => {
+    if (!rangeFrom || !rangeTo || rangeFrom > rangeTo) return null;
+    const days = Math.max(
+      1,
+      Math.round((Date.parse(rangeTo) - Date.parse(rangeFrom)) / 86400000) + 1,
+    );
+    const pTo = addDaysIso(rangeFrom, -1);
+    const pFrom = addDaysIso(pTo, -(days - 1));
+    return { from: pFrom, to: pTo };
+  }, [rangeFrom, rangeTo]);
+  const rangeInvalid = !!rangeFrom && !!rangeTo && rangeFrom > rangeTo;
 
   useEffect(() => {
+    if (!prev) return;
     let cancelled = false;
-    Promise.all([api.businessReports(from, to, prevFrom, prevTo), api.listPlans()])
+    Promise.all([
+      api.businessReports(rangeFrom, rangeTo, prev.from, prev.to),
+      api.listPlans(),
+    ])
       .then(([d, p]) => {
         if (cancelled) return;
         setData(d);
@@ -61,37 +88,49 @@ export function BusinessReportsPanel({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [from, to, prevFrom, prevTo, version]);
+  }, [rangeFrom, rangeTo, prev?.from, prev?.to, version]);
 
   return (
     <>
       <div className="panel reports-panel">
         <h2 className="subtitle">{t("reports_title")}</h2>
-        <p className="muted small">{t("reports_note")}</p>
+        <p className="muted small advanced-hint">{t("reports_note")}</p>
+        <div className="grid-2">
+          <div className="field">
+            <label htmlFor="report-from">{t("report_date_from")}</label>
+            <JalaliDatePicker id="report-from" value={rangeFrom} max={today} onChange={setRangeFrom} />
+          </div>
+          <div className="field">
+            <label htmlFor="report-to">{t("report_date_to")}</label>
+            <JalaliDatePicker id="report-to" value={rangeTo} max={today} onChange={setRangeTo} />
+          </div>
+        </div>
+        {rangeInvalid && <p className="field-error">{t("err_end_date")}</p>}
         {error && <p className="error">{error}</p>}
+        {!data && !error && !rangeInvalid && <p className="muted">{t("loading")}</p>}
         <div className="report-cards">
           {KINDS.map((k) => (
             <button
               key={k}
               type="button"
               className="report-card"
-              disabled={!data}
+              disabled={!data || rangeInvalid}
               onClick={() => setActive(k)}
             >
               <strong>{t(`report_${k}_title`)}</strong>
-              <span className="muted small">{t(`report_${k}_desc`)}</span>
+              <span className="muted small advanced-hint">{t(`report_${k}_desc`)}</span>
             </button>
           ))}
         </div>
       </div>
-      {active && data && (
+      {active && data && !rangeInvalid && (
         <ReportModal
           kind={active}
           data={data}
           plans={plans}
           clubName={clubName}
-          from={from}
-          to={to}
+          from={rangeFrom}
+          to={rangeTo}
           onClose={() => setActive(null)}
         />
       )}

@@ -19,6 +19,7 @@ import { ReceiptData, ReceiptModal } from "./Receipt";
 import { JalaliDatePicker } from "./JalaliDatePicker";
 import { MemberDateFix } from "./DateFix";
 import { MemberDebts } from "./Debts";
+import { PrintDialog } from "./PrintDialog";
 
 const SEARCH_KEY = "gym:members-search";
 const SORT_KEY = "gym:members-sort";
@@ -52,9 +53,16 @@ const DEFAULT_FILTERS: MemberFilters = { status: "all", active: "all", debt: "al
 /** Unpaid first, then ending soon, paid, and guests last. */
 const STATUS_RANK: Record<string, number> = { unpaid: 0, ending: 1, paid: 2, guest: 3 };
 
+function daysUntil(iso: string | null): number | null {
+  if (!iso) return null;
+  const target = Date.parse(iso);
+  if (Number.isNaN(target)) return null;
+  return Math.ceil((target - Date.parse(toIso(new Date()))) / 86400000);
+}
+
 function loadSort(): SortKey {
   try {
-    const v = sessionStorage.getItem(SORT_KEY);
+    const v = localStorage.getItem(SORT_KEY);
     if (v && (SORT_KEYS as string[]).includes(v)) return v as SortKey;
   } catch {
     /* session storage unavailable */
@@ -64,7 +72,7 @@ function loadSort(): SortKey {
 
 function loadFilters(martialArts: boolean): MemberFilters {
   try {
-    const raw = sessionStorage.getItem(FILTER_KEY);
+    const raw = localStorage.getItem(FILTER_KEY);
     if (raw) {
       const p = JSON.parse(raw) as Partial<MemberFilters>;
       const status = ["all", "paid", "ending", "unpaid", "guest"].includes(p.status ?? "")
@@ -213,7 +221,7 @@ export function Members({
   const toast = useToast();
   const [initialSearch] = useState(() => {
     try {
-      return sessionStorage.getItem(SEARCH_KEY) ?? "";
+      return localStorage.getItem(SEARCH_KEY) ?? "";
     } catch {
       return "";
     }
@@ -229,6 +237,8 @@ export function Members({
   const [openId, setOpenId] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [exporting, setExporting] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [printList, setPrintList] = useState(false);
   const [receipt, setReceipt] = useState<ReceiptData | null>(null);
   const searchSeq = useRef(0);
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -236,6 +246,7 @@ export function Members({
 
   async function load(q: string) {
     const seq = ++searchSeq.current;
+    setLoading(true);
     try {
       const rows = await api.listMembers(q);
       if (seq !== searchSeq.current) return; // a newer search already finished
@@ -244,6 +255,8 @@ export function Members({
     } catch (e) {
       if (seq !== searchSeq.current) return;
       setError(errorText(e));
+    } finally {
+      if (seq === searchSeq.current) setLoading(false);
     }
   }
 
@@ -260,6 +273,28 @@ export function Members({
     if (!martialArts) return;
     api.listClasses().then(setClasses).catch(() => {});
   }, [martialArts]);
+
+  // Quick search can send a member name here from another screen.
+  useEffect(() => {
+    function onQuick(e: Event) {
+      const q = (e as CustomEvent<string>).detail ?? "";
+      setSearch(q);
+      try {
+        localStorage.setItem(SEARCH_KEY, q);
+      } catch {
+        /* storage unavailable */
+      }
+      load(q);
+      window.setTimeout(() => {
+        const el = document.getElementById("members-search") as HTMLInputElement | null;
+        el?.focus();
+        el?.select();
+      }, 60);
+    }
+    window.addEventListener("gym:members-search", onQuick);
+    return () => window.removeEventListener("gym:members-search", onQuick);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Close the sort / filter menus on an outside click or Escape.
   useEffect(() => {
@@ -287,7 +322,7 @@ export function Members({
   function onSearch(value: string) {
     setSearch(value);
     try {
-      sessionStorage.setItem(SEARCH_KEY, value);
+      localStorage.setItem(SEARCH_KEY, value);
     } catch {
       /* session storage unavailable */
     }
@@ -299,7 +334,7 @@ export function Members({
     setSortKey(key);
     setSortOpen(false);
     try {
-      sessionStorage.setItem(SORT_KEY, key);
+      localStorage.setItem(SORT_KEY, key);
     } catch {
       /* session storage unavailable */
     }
@@ -308,7 +343,7 @@ export function Members({
   function changeFilters(next: MemberFilters) {
     setFilters(next);
     try {
-      sessionStorage.setItem(FILTER_KEY, JSON.stringify(next));
+      localStorage.setItem(FILTER_KEY, JSON.stringify(next));
     } catch {
       /* session storage unavailable */
     }
@@ -410,6 +445,9 @@ export function Members({
       <div className="row">
         <h1>{t("members_title")}</h1>
         <div className="inline-form">
+          <button type="button" className="btn" disabled={visible.length === 0} onClick={() => setPrintList(true)}>
+            {t("print_members_list")}
+          </button>
           <button type="button" className="btn" disabled={exporting || visible.length === 0} onClick={exportMembersCsv}>
             {t("export_csv")}
           </button>
@@ -440,7 +478,7 @@ export function Members({
         value={search}
         onChange={(e) => onSearch(e.target.value)}
       />
-      <p className="muted small">{t("search_shortcut_hint")}</p>
+      <p className="muted small advanced-hint">{t("search_shortcut_hint")}</p>
 
       <div className="members-toolbar" ref={toolbarRef}>
         <div className="toolbar-group">
@@ -608,8 +646,23 @@ export function Members({
 
       {error && <p className="error">{error}</p>}
 
-      {members.length === 0 ? (
-        <p className="muted">{t("no_members")}</p>
+      {loading && members.length === 0 ? (
+        <p className="muted">{t("loading")}</p>
+      ) : members.length === 0 ? (
+        <div className="stack">
+          <p className="muted">{search.trim() ? t("no_members_filtered") : t("no_members")}</p>
+          <div>
+            {search.trim() ? (
+              <button type="button" className="btn btn-small" onClick={() => onSearch("")}>
+                {t("clear_search")}
+              </button>
+            ) : (
+              <button type="button" className="btn btn-primary" onClick={() => setEditing("new")}>
+                {t("add_first_member")}
+              </button>
+            )}
+          </div>
+        </div>
       ) : visible.length === 0 ? (
         <div className="stack">
           <p className="muted">{t("no_members_filtered")}</p>
@@ -633,6 +686,17 @@ export function Members({
                     <span className="pill debt">{t("debt_badge", { amount: formatToman(m.debt_total, lang) })}</span>
                   )}
                   {m.checked_in_today && <div className="muted small">{t("checked_in_today")}</div>}
+                  {m.end_date && (
+                    <div className="muted small">
+                      {t("ends_on", { date: formatDate(m.end_date, lang) })}
+                      {(() => {
+                        const left = daysUntil(m.end_date);
+                        return left !== null && left >= 0 && left <= 14 ? (
+                          <> · {t("dash_days_left", { n: lang === "fa" ? toPersianDigits(left) : String(left) })}</>
+                        ) : null;
+                      })()}
+                    </div>
+                  )}
                 </div>
                 <div className="actions">
                   <span className={`pill ${m.active ? "on" : "off"}`}>
@@ -656,6 +720,7 @@ export function Members({
               {openId === m.id && (
                 <MemberDetails
                   member={m}
+                  clubName={clubName}
                   martialArts={martialArts}
                   manager={manager}
                   onReceipt={setReceipt}
@@ -667,6 +732,40 @@ export function Members({
         </div>
       )}
       <ReceiptModal receipt={receipt} clubName={clubName} onClose={() => setReceipt(null)} />
+      {printList && (
+        <PrintDialog title={t("print_members_list")} clubName={clubName} onClose={() => setPrintList(false)}>
+          <p className="muted small">
+            {t("members_showing", {
+              shown: lang === "fa" ? toPersianDigits(visible.length) : String(visible.length),
+              total: lang === "fa" ? toPersianDigits(members.length) : String(members.length),
+            })}
+          </p>
+          <table className="table report-table">
+            <thead>
+              <tr>
+                <th>{t("receipt_member")}</th>
+                <th>{t("member_phone")}</th>
+                <th>{t("class_for_member")}</th>
+                <th>{t("col_status")}</th>
+                <th>{t("col_end_date")}</th>
+                <th className="num">{t("debt_remaining_amount")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {visible.map((m) => (
+                <tr key={m.id}>
+                  <td>{fullName(m.first_name, m.last_name)}</td>
+                  <td dir="ltr">{m.phone || "—"}</td>
+                  <td>{classes.find((c) => c.id === m.class_id)?.name || "—"}</td>
+                  <td>{t(`status_${m.payment_status}`)}</td>
+                  <td>{m.end_date ? formatDate(m.end_date, lang) : "—"}</td>
+                  <td className="num">{m.debt_total > 0 ? formatToman(m.debt_total, lang) : "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </PrintDialog>
+      )}
     </section>
   );
 }
@@ -693,6 +792,15 @@ function MemberForm({
   const [last, setLast] = useState(member?.last_name ?? "");
   const [phone, setPhone] = useState(member?.phone ?? "");
   const [guest, setGuest] = useState(member?.is_guest ?? false);
+  const [touched, setTouched] = useState<{ first?: boolean; last?: boolean; phone?: boolean }>({});
+  const firstError =
+    touched.first && (first.trim() === "" || first.trim().length > 50) ? t("err_member_name") : "";
+  const lastError = touched.last && last.trim().length > 50 ? t("err_member_name") : "";
+  const phoneDigits = toEnglishDigits(phone).replace(/\D/g, "");
+  const phoneError =
+    touched.phone && phoneDigits !== "" && (phoneDigits.length < 5 || phoneDigits.length > 15)
+      ? t("err_phone")
+      : "";
 
   // Data collected only when adding a new member.
   const [plans, setPlans] = useState<Plan[]>([]);
@@ -746,6 +854,16 @@ function MemberForm({
       const ok = await run(() => api.updateMember(member.id, first, last, guest, phone), "toast_member_saved");
       if (ok) onDone();
       else setBusy(false);
+      return;
+    }
+
+    setTouched({ first: true, last: true, phone: true });
+    if (
+      first.trim() === "" ||
+      first.trim().length > 50 ||
+      last.trim().length > 50 ||
+      (phoneDigits !== "" && (phoneDigits.length < 5 || phoneDigits.length > 15))
+    ) {
       return;
     }
 
@@ -837,10 +955,18 @@ function MemberForm({
             className="input"
             value={first}
             onChange={(e) => setFirst(e.target.value)}
+            onBlur={() => setTouched((p) => ({ ...p, first: true }))}
+            aria-invalid={!!firstError}
+            aria-describedby={firstError ? "member-first-error" : undefined}
             autoFocus
             required
             disabled={created}
           />
+          {firstError && (
+            <p id="member-first-error" className="field-error" role="alert">
+              {firstError}
+            </p>
+          )}
         </div>
         <div className="field">
           <label htmlFor="member-last">{t("last_name_optional")}</label>
@@ -849,8 +975,16 @@ function MemberForm({
             className="input"
             value={last}
             onChange={(e) => setLast(e.target.value)}
+            onBlur={() => setTouched((p) => ({ ...p, last: true }))}
+            aria-invalid={!!lastError}
+            aria-describedby={lastError ? "member-last-error" : undefined}
             disabled={created}
           />
+          {lastError && (
+            <p id="member-last-error" className="field-error" role="alert">
+              {lastError}
+            </p>
+          )}
         </div>
       </div>
 
@@ -865,8 +999,16 @@ function MemberForm({
           placeholder="0912..."
           value={phone}
           onChange={(e) => setPhone(toEnglishDigits(e.target.value))}
+          onBlur={() => setTouched((p) => ({ ...p, phone: true }))}
+          aria-invalid={!!phoneError}
+          aria-describedby={phoneError ? "member-phone-error" : undefined}
           disabled={created}
         />
+        {phoneError && (
+          <p id="member-phone-error" className="field-error" role="alert">
+            {phoneError}
+          </p>
+        )}
       </div>
 
       <label className="toggle">
@@ -1143,12 +1285,14 @@ function SubscriptionHistory({
 
 function MemberDetails({
   member,
+  clubName,
   martialArts,
   manager,
   onReceipt,
   onMembersChanged,
 }: {
   member: Member;
+  clubName: string;
   martialArts: boolean;
   manager: boolean;
   onReceipt: (r: ReceiptData) => void;
@@ -1175,6 +1319,7 @@ function MemberDetails({
   const [debtVersion, setDebtVersion] = useState(0);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [cardOpen, setCardOpen] = useState(false);
 
   async function load() {
     try {
@@ -1270,6 +1415,9 @@ function MemberDetails({
             {t("member_phone")}: {member.phone}
           </span>
         )}
+        <button type="button" className="btn btn-small" onClick={() => setCardOpen(true)}>
+          {t("print_member_card")}
+        </button>
       </div>
 
       <div className="detail-block">
@@ -1400,11 +1548,49 @@ function MemberDetails({
         memberId={member.id}
         manager={manager}
         plans={plans}
+        clubName={clubName}
         version={debtVersion}
         onChanged={debtsChanged}
       />
 
       {error && <p className="error">{error}</p>}
+
+      {cardOpen && (
+        <PrintDialog title={t("print_member_card")} clubName={clubName} onClose={() => setCardOpen(false)}>
+          <div className="member-card">
+            <div className="member-card-label">{t("membership_card")}</div>
+            <div className="member-card-name">{fullName(member.first_name, member.last_name)}</div>
+            <table className="table report-table">
+              <tbody>
+                {member.phone && (
+                  <tr>
+                    <td>{t("member_phone")}</td>
+                    <td dir="ltr">{member.phone}</td>
+                  </tr>
+                )}
+                <tr>
+                  <td>{t("member_since")}</td>
+                  <td>{formatDate(member.created_at, lang)}</td>
+                </tr>
+                <tr>
+                  <td>{t("col_status")}</td>
+                  <td>
+                    <PaymentPill status={billing?.status ?? member.payment_status} />
+                  </td>
+                </tr>
+                <tr>
+                  <td>{t("col_end_date")}</td>
+                  <td>{billing?.end_date ? formatDate(billing.end_date, lang) : "—"}</td>
+                </tr>
+                <tr>
+                  <td>{t("class_for_member")}</td>
+                  <td>{assignedClass?.name ?? "—"}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </PrintDialog>
+      )}
     </div>
   );
 }

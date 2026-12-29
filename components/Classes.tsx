@@ -7,6 +7,7 @@ import { useI18n } from "@/lib/i18n";
 import { formatTime, num, toMinutes } from "@/lib/time";
 import { planLabel } from "@/lib/plans";
 import { useAction, useErrorText } from "./common";
+import { useToast } from "./Toast";
 import { RosterRow, StatusToggleButton } from "./RosterRow";
 import { Select } from "./Select";
 import { TimePicker } from "./TimePicker";
@@ -25,11 +26,16 @@ export function Classes({ manager }: { manager: boolean }) {
   const errorText = useErrorText();
   const confirm = useConfirm();
   const run = useAction();
+  const toast = useToast();
   const [classes, setClasses] = useState<ClassInfo[]>([]);
   const [selected, setSelected] = useState<ClassInfo | null>(null);
   const [roster, setRoster] = useState<RosterEntry[]>([]);
   const [editing, setEditing] = useState<ClassInfo | "new" | null>(null);
   const [showStatus, setShowStatus] = useState(true);
+  const [plans, setPlans] = useState<Plan[]>([]);
+  const [renewPlan, setRenewPlan] = useState("public");
+  const [renewMonths, setRenewMonths] = useState("1");
+  const [renewBusy, setRenewBusy] = useState(false);
   const [error, setError] = useState("");
 
   async function loadClasses() {
@@ -43,11 +49,13 @@ export function Classes({ manager }: { manager: boolean }) {
 
   useEffect(() => {
     loadClasses();
+    if (manager) api.listPlans().then(setPlans).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function openClass(c: ClassInfo) {
     setSelected(c);
+    setRenewPlan(c.default_plan_key ?? "public");
     try {
       setRoster(await api.classRoster(c.id));
       setError("");
@@ -72,6 +80,22 @@ export function Classes({ manager }: { manager: boolean }) {
     loadClasses();
   }
 
+  async function renewAll() {
+    if (!selected || renewBusy) return;
+    if (!(await confirm(t("confirm_renew_class", { name: selected.name }), t("confirm_yes")))) return;
+    setRenewBusy(true);
+    try {
+      const n = await api.renewClassMembers(selected.id, renewPlan, Number(renewMonths));
+      toast.success(t("toast_class_renewed", { n: num(n, lang) }));
+      setRoster(await api.classRoster(selected.id));
+      await loadClasses();
+    } catch (e) {
+      toast.error(errorText(e));
+    } finally {
+      setRenewBusy(false);
+    }
+  }
+
   return (
     <section className="section">
       <div className="row">
@@ -90,7 +114,16 @@ export function Classes({ manager }: { manager: boolean }) {
       {error && <p className="error">{error}</p>}
 
       {classes.length === 0 ? (
-        <p className="muted">{t("no_classes")}</p>
+        <div className="stack">
+          <p className="muted">{t("no_classes")}</p>
+          {manager && (
+            <div>
+              <button type="button" className="btn btn-primary" onClick={() => setEditing("new")}>
+                {t("add_class")}
+              </button>
+            </div>
+          )}
+        </div>
       ) : (
         <div className="list">
           {classes.map((c) => (
@@ -127,6 +160,36 @@ export function Classes({ manager }: { manager: boolean }) {
               <StatusToggleButton hidden={!showStatus} onToggle={() => setShowStatus((v) => !v)} />
             )}
           </div>
+          {manager && roster.length > 0 && (
+            <div className="stack">
+              <div className="inline-form">
+                <Select
+                  ariaLabel={t("renew_plan")}
+                  value={renewPlan}
+                  onChange={setRenewPlan}
+                  options={plans.map((p) => ({ value: p.key, label: planLabel(t, p) }))}
+                />
+                <Select
+                  ariaLabel={t("months")}
+                  value={renewMonths}
+                  onChange={setRenewMonths}
+                  options={Array.from({ length: 24 }, (_, i) => ({
+                    value: String(i + 1),
+                    label: t("month_option", { n: num(i + 1, lang) }),
+                  }))}
+                />
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={renewBusy || !roster.some((r) => r.active && r.status !== "guest")}
+                  onClick={renewAll}
+                >
+                  {t("renew_class_members")}
+                </button>
+              </div>
+              <p className="muted small">{t("renew_class_note")}</p>
+            </div>
+          )}
           {roster.length === 0 ? (
             <p className="muted">{t("roster_empty")}</p>
           ) : (

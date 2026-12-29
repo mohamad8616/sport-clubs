@@ -214,6 +214,62 @@ fn sell_subscription_inner(
     Ok(end)
 }
 
+/// Renews every active, non-guest member of a class for the given plan and months.
+/// Each member gets a new paid subscription starting today (or after their current one ends).
+/// Returns the number of renewed members.
+#[tauri::command]
+pub fn renew_class_members(
+    class_id: i64,
+    plan_key: String,
+    months: i64,
+    state: State<AppState>,
+) -> Result<i64, String> {
+    let user = require_manager(&state)?;
+    let mut conn = state.db.lock().map_err(err)?;
+    let today: String = conn
+        .query_row("SELECT date('now', 'localtime')", [], |r| r.get(0))
+        .map_err(err)?;
+    let tx = conn.transaction().map_err(err)?;
+    let exists: i64 = tx
+        .query_row(
+            "SELECT COUNT(*) FROM classes WHERE id = ?1",
+            params![class_id],
+            |r| r.get(0),
+        )
+        .map_err(err)?;
+    if exists == 0 {
+        return Err("err_class_not_found".into());
+    }
+    let members: Vec<i64> = {
+        let mut stmt = tx
+            .prepare(
+                "SELECT m.id FROM member_classes mc
+                 JOIN members m ON m.id = mc.member_id
+                 WHERE mc.class_id = ?1 AND m.active = 1 AND m.is_guest = 0
+                 ORDER BY m.id",
+            )
+            .map_err(err)?;
+        let rows = stmt.query_map(params![class_id], |r| r.get(0)).map_err(err)?;
+        rows.collect::<rusqlite::Result<Vec<i64>>>().map_err(err)?
+    };
+    let mut count = 0i64;
+    for member_id in members {
+        sell_subscription_inner(
+            &tx,
+            member_id,
+            Some(months),
+            &plan_key,
+            user.id,
+            &today,
+            &today,
+            None,
+        )?;
+        count += 1;
+    }
+    tx.commit().map_err(err)?;
+    Ok(count)
+}
+
 pub fn list_subscriptions(conn: &Connection, member_id: i64) -> Result<Vec<SubscriptionRow>, String> {
     let mut stmt = conn
         .prepare(

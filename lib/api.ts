@@ -682,6 +682,8 @@ export const api = {
   listMemberSubscriptions: (memberId: number) =>
     invoke<SubscriptionRow[]>("list_member_subscriptions", { memberId }),
   voidSubscription: (id: number) => invoke<void>("void_subscription", { id }),
+  renewClassMembers: (classId: number, planKey: string, months: number) =>
+    invoke<number>("renew_class_members", { classId, planKey, months }),
 
   listMemberDebts: (memberId: number) =>
     invoke<DebtRow[]>("list_member_debts", { memberId }),

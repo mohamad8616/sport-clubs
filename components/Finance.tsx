@@ -26,8 +26,30 @@ export function Finance({ clubName }: { clubName: string }) {
   const confirm = useConfirm();
   const run = useAction();
   const today = currentJalali();
-  const [jy, setJy] = useState(today.jy);
-  const [jm, setJm] = useState(today.jm);
+  const [savedPeriod] = useState(() => {
+    try {
+      const raw = localStorage.getItem("gym:finance-month");
+      if (raw) {
+        const p = JSON.parse(raw) as { jy?: number; jm?: number };
+        if (
+          Number.isInteger(p.jy) &&
+          Number.isInteger(p.jm) &&
+          (p.jm as number) >= 1 &&
+          (p.jm as number) <= 12 &&
+          (p.jy as number) >= today.jy - 5 &&
+          (p.jy as number) <= today.jy + 2
+        ) {
+          return { jy: p.jy as number, jm: p.jm as number };
+        }
+      }
+    } catch {
+      /* storage unavailable */
+    }
+    return { jy: today.jy, jm: today.jm };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  });
+  const [jy, setJy] = useState(savedPeriod.jy);
+  const [jm, setJm] = useState(savedPeriod.jm);
   const [report, setReport] = useState<Report | null>(null);
   const [plans, setPlans] = useState<Plan[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
@@ -86,6 +108,14 @@ export function Finance({ clubName }: { clubName: string }) {
   const bounds = useMemo(() => jalaliMonthBounds(jy, jm), [jy, jm]);
   const prevBounds = useMemo(() => {
     return jm === 1 ? jalaliMonthBounds(jy - 1, 12) : jalaliMonthBounds(jy, jm - 1);
+  }, [jy, jm]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("gym:finance-month", JSON.stringify({ jy, jm }));
+    } catch {
+      /* storage unavailable */
+    }
   }, [jy, jm]);
 
   useEffect(() => {
@@ -151,6 +181,7 @@ export function Finance({ clubName }: { clubName: string }) {
       </div>
 
       {error && <p className="error">{error}</p>}
+      {!report && !error && <p className="muted">{t("loading")}</p>}
 
       {report && (
         <>
@@ -199,7 +230,7 @@ export function Finance({ clubName }: { clubName: string }) {
             </div>
           </div>
 
-          <div className="grid-2">
+          <div className="grid-2 advanced-only">
             <div className="panel">
               <div className="block-head">
                 <h2 className="subtitle">{t("income_by_plan")}</h2>
@@ -245,7 +276,7 @@ export function Finance({ clubName }: { clubName: string }) {
             </div>
           </div>
 
-          <div className="panel">
+          <div className="panel advanced-only">
             <div className="block-head">
               <h2 className="subtitle">{t("finance_product_panel")}</h2>
               <AmountToggleButton hidden={hideProducts} onToggle={() => setHideProducts((v) => !v)} />
@@ -298,6 +329,7 @@ export function Finance({ clubName }: { clubName: string }) {
 
       <AccountingDebts
         overview={overview}
+        clubName={clubName}
         version={version}
         onChanged={() => setVersion((v) => v + 1)}
       />
@@ -351,11 +383,18 @@ function ExpenseForm({ from, to, onSaved }: { from: string; to: string; onSaved:
   });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [touched, setTouched] = useState<{ title?: boolean; amount?: boolean }>({});
+  const parsedAmount = parseMoneyInput(amount);
+  const titleError =
+    touched.title && (title.trim() === "" || title.trim().length > 100) ? t("err_expense_title") : "";
+  const amountError = touched.amount && parsedAmount <= 0 ? t("err_expense_amount") : "";
 
   async function submit(e?: FormEvent) {
     e?.preventDefault();
     if (busy) return;
     setError("");
+    setTouched({ title: true, amount: true });
+    if (title.trim() === "" || title.trim().length > 100 || parsedAmount <= 0) return;
     setBusy(true);
     const ok = await run(
       () =>
@@ -383,7 +422,20 @@ function ExpenseForm({ from, to, onSaved }: { from: string; to: string; onSaved:
       <div className="grid-2">
         <div className="field">
           <label htmlFor="exp-title">{t("expense_title")}</label>
-          <input id="exp-title" className="input" value={title} onChange={(e) => setTitle(e.target.value)} />
+          <input
+            id="exp-title"
+            className="input"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            onBlur={() => setTouched((p) => ({ ...p, title: true }))}
+            aria-invalid={!!titleError}
+            aria-describedby={titleError ? "exp-title-error" : undefined}
+          />
+          {titleError && (
+            <p id="exp-title-error" className="field-error" role="alert">
+              {titleError}
+            </p>
+          )}
         </div>
         <div className="field">
           <label htmlFor="exp-category">{t("expense_category")}</label>
@@ -401,7 +453,13 @@ function ExpenseForm({ from, to, onSaved }: { from: string; to: string; onSaved:
             className="input"
             value={amount}
             onChange={setAmount}
+            onBlur={() => setTouched((p) => ({ ...p, amount: true }))}
           />
+          {amountError && (
+            <p className="field-error" role="alert">
+              {amountError}
+            </p>
+          )}
         </div>
         <div className="field">
           <label htmlFor="exp-date">{t("expense_date")}</label>

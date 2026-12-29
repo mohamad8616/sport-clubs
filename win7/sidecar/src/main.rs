@@ -197,6 +197,12 @@ fn dispatch(cmd: &str, args: &Value, state: &AppState) -> Result<Value, String> 
             arg(args, &["memberId", "member_id"])?,
             s,
         )?),
+        "renew_class_members" => out(billing::renew_class_members(
+            arg(args, &["classId", "class_id"])?,
+            arg(args, &["planKey", "plan_key"])?,
+            arg(args, &["months"])?,
+            s,
+        )?),
         "add_subscription" => out(billing::add_subscription(
             arg(args, &["memberId", "member_id"])?,
             arg(args, &["months"])?,

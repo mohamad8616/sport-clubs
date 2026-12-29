@@ -76,6 +76,7 @@ fn main() {
             users::reset_receptionist_password,
             billing::get_member_billing,
             billing::add_subscription,
+            billing::renew_class_members,
             billing::list_member_subscriptions,
             billing::void_subscription,
             debts::list_member_debts,

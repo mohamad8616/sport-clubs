@@ -15,6 +15,7 @@ import { JalaliDatePicker } from "./JalaliDatePicker";
 import { Select } from "./Select";
 import { AmountToggleButton, HIDDEN_NUMBER } from "./AmountToggle";
 import { useToast } from "./Toast";
+import { PrintDialog } from "./PrintDialog";
 
 /**
  * Form for recording a debt. With `members` it asks which member owes the money (Accounting);
@@ -46,11 +47,20 @@ export function DebtForm({
   const [amount, setAmount] = useState("");
   const [date, setDate] = useState(today);
   const [busy, setBusy] = useState(false);
+  const [touched, setTouched] = useState<{ title?: boolean; amount?: boolean }>({});
 
   const plan = plans.find((p) => p.key === source);
   const total = plan ? plan.price_toman * months : parseMoneyInput(amount);
   const shown = (text: string) => (hidden ? HIDDEN_NUMBER : text);
   const targetId = members ? (picked === "" ? null : Number(picked)) : memberId ?? null;
+  const titleError =
+    touched.title && (title.trim() === "" || title.trim().length > 100) ? t("err_debt_title") : "";
+  const amountError =
+    touched.amount && !plan && total <= 0
+      ? t("err_amount")
+      : plan && total <= 0
+        ? t("err_plan_price_not_set")
+        : "";
 
   // Filter the member list by name or phone; the picked member stays in the list.
   const norm = (s: string) =>
@@ -78,6 +88,7 @@ export function DebtForm({
     e?.preventDefault();
     if (busy) return;
     if (targetId === null) return;
+    setTouched({ title: true, amount: true });
     if (!title.trim()) {
       toast.error(t("err_debt_title"));
       return;
@@ -189,7 +200,15 @@ export function DebtForm({
             placeholder={t("debt_description_ph")}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
+            onBlur={() => setTouched((p) => ({ ...p, title: true }))}
+            aria-invalid={!!titleError}
+            aria-describedby={titleError ? "debt-title-error" : undefined}
           />
+          {titleError && (
+            <p id="debt-title-error" className="field-error" role="alert">
+              {titleError}
+            </p>
+          )}
         </div>
 
         <div className="field">
@@ -228,7 +247,17 @@ export function DebtForm({
         ) : (
           <div className="field">
             <label htmlFor="debt-amount">{t("debt_amount")}</label>
-            <MoneyInput id="debt-amount" value={amount} onChange={setAmount} />
+            <MoneyInput
+              id="debt-amount"
+              value={amount}
+              onChange={setAmount}
+              onBlur={() => setTouched((p) => ({ ...p, amount: true }))}
+            />
+            {amountError && (
+              <p className="field-error" role="alert">
+                {amountError}
+              </p>
+            )}
           </div>
         )}
 
@@ -267,6 +296,7 @@ export function DebtItem({
   showMember,
   plans,
   hidden = false,
+  clubName,
   onChanged,
 }: {
   debt: DebtRow;
@@ -274,6 +304,7 @@ export function DebtItem({
   showMember: boolean;
   plans: Plan[];
   hidden?: boolean;
+  clubName?: string;
   onChanged: () => void;
 }) {
   const { t, lang } = useI18n();
@@ -282,6 +313,7 @@ export function DebtItem({
   const run = useAction();
   const toast = useToast();
   const today = toIso(new Date());
+  const [printOpen, setPrintOpen] = useState(false);
   const [payOpen, setPayOpen] = useState(false);
   const [payAmount, setPayAmount] = useState("");
   const [payDate, setPayDate] = useState(today);
@@ -351,6 +383,9 @@ export function DebtItem({
           </div>
         </div>
         <div className="actions">
+          <button type="button" className="btn btn-small" onClick={() => setPrintOpen(true)}>
+            {t("print_debt_receipt")}
+          </button>
           {open && (
             <button type="button" className="btn btn-small btn-primary" onClick={() => (payOpen ? setPayOpen(false) : openPay())}>
               {t("debt_receive_payment")}
@@ -401,6 +436,63 @@ export function DebtItem({
         </form>
       )}
 
+      {printOpen && (
+        <PrintDialog title={t("print_debt_receipt")} clubName={clubName} onClose={() => setPrintOpen(false)}>
+          <table className="table report-table">
+            <tbody>
+              <tr>
+                <td>{t("receipt_member")}</td>
+                <td>{debt.member_name}</td>
+              </tr>
+              <tr>
+                <td>{t("debt_description")}</td>
+                <td>{debt.title}</td>
+              </tr>
+              <tr>
+                <td>{t("debt_date")}</td>
+                <td>{formatDate(debt.incurred_on, lang)}</td>
+              </tr>
+              <tr>
+                <td>{t("debt_total_amount")}</td>
+                <td className="num">{shown(formatToman(debt.amount, lang))}</td>
+              </tr>
+              <tr>
+                <td>{t("debt_paid_amount")}</td>
+                <td className="num">{shown(formatToman(debt.paid, lang))}</td>
+              </tr>
+              <tr className="report-total-row">
+                <td>{t("debt_remaining_amount")}</td>
+                <td className="num">{shown(formatToman(debt.remaining, lang))}</td>
+              </tr>
+            </tbody>
+          </table>
+          {debt.payments.length > 0 && (
+            <>
+              <h3 className="report-h3">{t("debt_payments_title")}</h3>
+              <table className="table report-table">
+                <thead>
+                  <tr>
+                    <th>{t("debt_payment_date")}</th>
+                    <th className="num">{t("debt_payment_amount")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {debt.payments.map((p) => (
+                    <tr key={p.id}>
+                      <td>
+                        {formatDate(p.paid_on, lang)}
+                        {p.voided ? ` (${t("voided")})` : ""}
+                      </td>
+                      <td className="num">{shown(formatToman(p.amount, lang))}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
+          )}
+        </PrintDialog>
+      )}
+
       {debt.payments.length > 0 && (
         <ul className="debt-payments">
           {debt.payments.map((p) => (
@@ -433,12 +525,14 @@ export function MemberDebts({
   memberId,
   manager,
   plans,
+  clubName,
   version,
   onChanged,
 }: {
   memberId: number;
   manager: boolean;
   plans: Plan[];
+  clubName?: string;
   version: number;
   onChanged: () => void;
 }) {
@@ -485,7 +579,7 @@ export function MemberDebts({
       ) : (
         <div className="stack">
           {debts.map((d) => (
-            <DebtItem key={d.id} debt={d} manager={manager} showMember={false} plans={plans} onChanged={onChanged} />
+            <DebtItem key={d.id} debt={d} manager={manager} showMember={false} plans={plans} clubName={clubName} onChanged={onChanged} />
           ))}
         </div>
       )}
@@ -497,10 +591,12 @@ export function MemberDebts({
 /** Accounting section: all debts, a form to add one, and this month's debt payments. */
 export function AccountingDebts({
   overview,
+  clubName,
   version,
   onChanged,
 }: {
   overview: DebtsOverview | null;
+  clubName?: string;
   version: number;
   onChanged: () => void;
 }) {
@@ -553,7 +649,7 @@ export function AccountingDebts({
           ) : (
             <div className="stack">
               {overview.debts.map((d) => (
-                <DebtItem key={d.id} debt={d} manager showMember plans={plans} hidden={hidden} onChanged={onChanged} />
+                <DebtItem key={d.id} debt={d} manager showMember plans={plans} hidden={hidden} clubName={clubName} onChanged={onChanged} />
               ))}
             </div>
           )}

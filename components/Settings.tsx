@@ -5,6 +5,7 @@ import { api, Lang } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { applyTheme, isTheme, THEMES, THEME_SWATCH, Theme } from "@/lib/theme";
 import { applyFontSize, FONT_SIZES, FontSize, isFontSize } from "@/lib/fontSize";
+import { applyUiMode, loadUiMode, UiMode } from "@/lib/uiMode";
 import { useAction, useErrorText, useSaveShortcut } from "./common";
 import { useToast } from "./Toast";
 import { Prices } from "./Prices";
@@ -22,8 +23,10 @@ export function Settings({
   const { t, lang, setLang } = useI18n();
   const errorText = useErrorText();
   const run = useAction();
+  const toast = useToast();
   const [theme, setThemeState] = useState<Theme>("dark");
   const [fontSize, setFontSizeState] = useState<FontSize>("medium");
+  const [uiMode, setUiModeState] = useState<UiMode>(() => loadUiMode());
   const [name, setName] = useState(clubName);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -75,6 +78,12 @@ export function Settings({
       setFontSizeState(size);
       applyFontSize(size);
     }
+  }
+
+  function chooseUiMode(mode: UiMode) {
+    setUiModeState(mode);
+    applyUiMode(mode);
+    toast.success(t("toast_ui_mode_changed"));
   }
 
   async function chooseLang(l: Lang) {
@@ -133,6 +142,24 @@ export function Settings({
                 <span className="sw" style={{ background: THEME_SWATCH[th][1] }} />
               </div>
               <strong>{t(`theme_${th}`)}</strong>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="panel">
+        <h2 className="subtitle">{t("ui_mode_title")}</h2>
+        <p className="muted small">{t("ui_mode_note")}</p>
+        <div className="cards">
+          {(["full", "simple"] as const).map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              className={`btn ${uiMode === mode ? "btn-primary" : ""}`}
+              aria-pressed={uiMode === mode}
+              onClick={() => chooseUiMode(mode)}
+            >
+              {t(`ui_mode_${mode}`)}
             </button>
           ))}
         </div>

@@ -5,6 +5,8 @@ import { api, ClubType, User } from "@/lib/api";
 import { I18nProvider, useI18n } from "@/lib/i18n";
 import { applyTheme } from "@/lib/theme";
 import { applyFontSize } from "@/lib/fontSize";
+import { applyUiMode, loadUiMode } from "@/lib/uiMode";
+import { QuickSearch } from "@/components/QuickSearch";
 import { LanguageStep, SetupWizard } from "@/components/Setup";
 import { Login } from "@/components/Login";
 import { Shell, View } from "@/components/Shell";
@@ -43,6 +45,7 @@ function App() {
   const [clubName, setClubName] = useState<string>("");
   const [clubType, setClubType] = useState<ClubType | null>(null);
   const [view, setView] = useState<View>("home");
+  const [quickOpen, setQuickOpen] = useState(false);
 
   // Decides which screen to show based on what is saved in the open account.
   async function boot() {
@@ -56,6 +59,7 @@ function App() {
     } catch {
       applyFontSize("medium");
     }
+    applyUiMode(loadUiMode());
 
     const info = await api.getAppState();
     if (info.language) setLang(info.language);
@@ -98,8 +102,7 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Keyboard shortcut: Ctrl+K (or Cmd+K) opens the Members page and focuses its search box.
-  // The "/" key does the same when the user is not typing in a field.
+  // Quick search: Ctrl+K (or Cmd+K) opens the search box. "/" does the same when not typing.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (!user || stage !== "home") return;
@@ -113,19 +116,12 @@ function App() {
       const ctrlK = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k";
       const slash = e.key === "/" && !typing && !e.ctrlKey && !e.metaKey && !e.altKey;
       if (!ctrlK && !slash) return;
-      if (!allowedViews(user, clubType === "martial_arts").includes("members")) return;
       e.preventDefault();
-      goView("members");
-      window.setTimeout(() => {
-        const el = document.getElementById("members-search") as HTMLInputElement | null;
-        el?.focus();
-        el?.select();
-      }, 60);
+      setQuickOpen(true);
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user, clubType, stage]);
+  }, [user, stage]);
 
   function goView(v: View) {
     setView(v);
@@ -138,11 +134,11 @@ function App() {
 
   function clearSessionFilters() {
     try {
-      sessionStorage.removeItem("gym:members-search");
-      sessionStorage.removeItem("gym:members-sort");
-      sessionStorage.removeItem("gym:members-filters");
+      localStorage.removeItem("gym:members-search");
+      localStorage.removeItem("gym:members-sort");
+      localStorage.removeItem("gym:members-filters");
     } catch {
-      /* sessionStorage unavailable */
+      /* localStorage unavailable */
     }
   }
 
@@ -195,16 +191,38 @@ function App() {
 
   const martialArts = clubType === "martial_arts";
   const manager = user.role === "owner" || user.role === "manager";
+  const quickPages = allowedViews(user, martialArts).map((v) => ({ view: v, label: t(`nav_${v}`) }));
+
+  function quickMember(name: string) {
+    try {
+      localStorage.setItem("gym:members-search", name);
+    } catch {
+      /* storage unavailable */
+    }
+    window.dispatchEvent(new CustomEvent("gym:members-search", { detail: name }));
+    goView("members");
+  }
+
+  function quickProduct() {
+    try {
+      localStorage.setItem("gym:products-tab", "products");
+    } catch {
+      /* storage unavailable */
+    }
+    window.dispatchEvent(new CustomEvent("gym:products-tab", { detail: "products" }));
+    goView("products");
+  }
 
   return (
-    <Shell
-      user={user}
-      clubName={clubName}
-      view={view}
-      martialArts={martialArts}
-      onView={goView}
-      onLogout={logout}
-    >
+    <>
+      <Shell
+        user={user}
+        clubName={clubName}
+        view={view}
+        martialArts={martialArts}
+        onView={goView}
+        onLogout={logout}
+      >
       {view === "home" && <Dashboard manager={manager} />}
       {view === "members" && (
         <Members martialArts={martialArts} manager={manager} clubName={clubName} />
@@ -219,9 +237,21 @@ function App() {
       {view === "settings" && (
         <Settings manager={manager} clubName={clubName} onClubName={setClubName} />
       )}
-      {view === "help" && <Help />}
-      {view === "about" && <About />}
-    </Shell>
+        {view === "help" && <Help />}
+        {view === "about" && <About />}
+      </Shell>
+      <QuickSearch
+        open={quickOpen}
+        pages={quickPages}
+        onClose={() => setQuickOpen(false)}
+        onGo={(v) => {
+          goView(v);
+          setQuickOpen(false);
+        }}
+        onMember={quickMember}
+        onProduct={quickProduct}
+      />
+    </>
   );
 }
 

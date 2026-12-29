@@ -61,6 +61,8 @@ mod prefs;
 mod products;
 #[path = "../../../src-tauri/src/profile.rs"]
 mod profile;
+#[path = "../../../src-tauri/src/reports.rs"]
+mod reports;
 #[path = "../../../src-tauri/src/throttle.rs"]
 mod throttle;
 #[path = "../../../src-tauri/src/users.rs"]
@@ -264,6 +266,13 @@ fn dispatch(cmd: &str, args: &Value, state: &AppState) -> Result<Value, String> 
         "report" => out(finance::report(
             arg(args, &["from"])?,
             arg(args, &["to"])?,
+            s,
+        )?),
+        "business_reports" => out(reports::business_reports(
+            arg(args, &["from"])?,
+            arg(args, &["to"])?,
+            arg(args, &["prevFrom", "prev_from"])?,
+            arg(args, &["prevTo", "prev_to"])?,
             s,
         )?),
 

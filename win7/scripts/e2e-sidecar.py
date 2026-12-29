@@ -490,6 +490,16 @@ def main():
         assert len(call("list_income", **{"from": today, "to": today})) >= 1
         rep = call("report", **{"from": today, "to": today})
         assert rep is not None
+        br = call(
+            "business_reports", **{"from": today, "to": today, "prevFrom": past, "prevTo": past}
+        )
+        for key in ("report", "comparison", "income_by_class", "receivables", "products", "expenses", "cashflow", "members"):
+            assert key in br, (key, br.keys())
+        assert br["income_by_class"] is not None and len(br["expenses"]["months"]) == 6, br["expenses"]
+        assert len(br["cashflow"]["months"]) == 6, br["cashflow"]
+        assert br["comparison"]["current"]["net"] == br["report"]["net"], br["comparison"]
+        br_bad = raw("business_reports", {"from": today, "to": today, "prevFrom": today, "prevTo": past})
+        assert not br_bad["ok"] and br_bad["error"].startswith("err_expense_date"), br_bad
         call("delete_income", id=inc_id)
         call("delete_expense", id=eid)
         assert len(call("list_expenses", **{"from": today, "to": today})) == 0
@@ -688,7 +698,7 @@ EXPECTED_COMMANDS = {
     "update_product", "set_product_active", "add_product_purchase", "void_product_purchase",
     "list_product_purchases", "add_product_sale", "void_product_sale", "list_product_sales",
     "get_product_sale", "product_report", "list_stock_movements",
-    "bad_dates_overview", "member_bad_dates", "fix_member_dates",
+    "bad_dates_overview", "member_bad_dates", "fix_member_dates", "business_reports",
 }
 
 

@@ -1048,3 +1048,138 @@ h3, .block-title { font-size: 1.05rem; font-weight: 700; line-height: 1.5; }
   }
   .receipt-actions { display: none !important; }
 }
+
+/* ===== Business reports ===== */
+.reports-panel { display: flex; flex-direction: column; gap: 10px; }
+.report-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 10px;
+}
+.report-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--surface-2);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+.report-card:hover:not(:disabled) { border-color: var(--accent); }
+.report-card:disabled { opacity: 0.55; cursor: default; }
+.report-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: rgba(0, 0, 0, 0.6);
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 18px;
+  overflow: auto;
+}
+.report-modal {
+  width: min(230mm, 100%);
+  max-height: calc(100vh - 36px);
+  overflow: auto;
+  background: var(--surface);
+  border: 1px solid var(--surface-2);
+  border-radius: 14px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.report-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.report-toolbar .actions { display: flex; gap: 8px; }
+.report-sheet {
+  width: 210mm;
+  max-width: 100%;
+  min-height: 297mm;
+  margin: 0 auto;
+  padding: 14mm;
+  background: #ffffff;
+  color: #111111;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35);
+  font-size: 0.92rem;
+}
+.report-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: center;
+  border-bottom: 2px solid #222;
+  padding-bottom: 8px;
+  margin-bottom: 12px;
+}
+.report-club { font-size: 1.05rem; font-weight: 700; }
+.report-title { font-size: 1.35rem; font-weight: 800; }
+.report-period { font-size: 0.9rem; color: #444; }
+.report-h3 { margin: 16px 0 6px; font-size: 1rem; font-weight: 800; }
+.report-table { width: 100%; border-collapse: collapse; margin-bottom: 8px; color: #111; }
+.report-table th, .report-table td { padding: 5px 6px; border-bottom: 1px solid #ccc; text-align: start; }
+.report-table th { background: #f1f1f1; font-weight: 700; }
+.report-table th.num, .report-table td.num { text-align: end; white-space: nowrap; }
+.report-table tr.report-total-row td { background: #eeeeee; font-weight: 700; }
+.report-stats { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.report-stats > div {
+  flex: 1 1 120px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid #bbb;
+  border-radius: 6px;
+}
+.report-stats span { font-size: 0.82rem; color: #444; }
+.report-stats strong { font-size: 1rem; }
+
+@media print {
+  @page { size: A4 portrait; margin: 10mm; }
+  body:has(.report-overlay) .app,
+  body:has(.report-overlay) .toast-stack { display: none !important; }
+  body:has(.report-overlay) { background: #ffffff !important; }
+  .report-overlay {
+    position: static !important;
+    background: transparent !important;
+    padding: 0 !important;
+    display: block !important;
+    overflow: visible !important;
+  }
+  .report-modal {
+    width: 100% !important;
+    max-width: none !important;
+    max-height: none !important;
+    overflow: visible !important;
+    background: transparent !important;
+    border: none !important;
+    padding: 0 !important;
+  }
+  .report-sheet {
+    width: auto !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+  .report-actions { display: none !important; }
+  .report-table th, .report-table td { border-color: #888 !important; }
+  .report-stats > div { border-color: #888 !important; }
+  .report-table tr { break-inside: avoid; }
+  .report-h3 { break-after: avoid; }
+  .report-table tr.report-total-row td {
+    background: #eeeeee !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

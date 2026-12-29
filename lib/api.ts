@@ -252,6 +252,128 @@ export interface DateFixInput {
   debt_payments: { id: number; date: string }[];
 }
 
+export interface ReportTotals {
+  income_total: number;
+  sales_count: number;
+  product_sales_total: number;
+  expense_total: number;
+  product_profit_total: number;
+  debt_collected_total: number;
+  net: number;
+}
+
+export interface ReportComparison {
+  from: string;
+  to: string;
+  current: ReportTotals;
+  previous: ReportTotals;
+}
+
+export interface ClassIncome {
+  class_id: number;
+  name: string;
+  member_count: number;
+  count: number;
+  amount: number;
+}
+
+export interface ReceivableItem {
+  debt_id: number;
+  member_id: number;
+  member_name: string;
+  title: string;
+  remaining: number;
+  incurred_on: string;
+  days_old: number;
+}
+
+export interface AgingBucket {
+  bucket: string;
+  count: number;
+  amount: number;
+}
+
+export interface ReceivablesReport {
+  total: number;
+  count: number;
+  debtors: number;
+  aging: AgingBucket[];
+  items: ReceivableItem[];
+}
+
+export interface ExpenseMonth {
+  jy: number;
+  jm: number;
+  amount: number;
+  count: number;
+}
+
+export interface TopExpense {
+  id: number;
+  spent_on: string;
+  title: string;
+  category: string;
+  amount: number;
+}
+
+export interface ExpenseReport {
+  total: number;
+  count: number;
+  by_category: CategoryTotal[];
+  months: ExpenseMonth[];
+  top: TopExpense[];
+}
+
+export interface CashflowMonth {
+  jy: number;
+  jm: number;
+  inflow: number;
+  outflow: number;
+  net: number;
+}
+
+export interface CashflowReport {
+  inflow: number;
+  outflow: number;
+  net: number;
+  months: CashflowMonth[];
+}
+
+export interface NewMember {
+  member_id: number;
+  name: string;
+  created_at: string;
+}
+
+export interface ExpiringMemberRow {
+  member_id: number;
+  name: string;
+  phone: string;
+  end_date: string;
+  days_left: number;
+}
+
+export interface MemberStats {
+  new_members: NewMember[];
+  new_count: number;
+  renewed_count: number;
+  active_count: number;
+  inactive_count: number;
+  expired_count: number;
+  expiring: ExpiringMemberRow[];
+}
+
+export interface BusinessReports {
+  report: Report;
+  comparison: ReportComparison;
+  income_by_class: ClassIncome[];
+  receivables: ReceivablesReport;
+  products: ProductReport;
+  expenses: ExpenseReport;
+  cashflow: CashflowReport;
+  members: MemberStats;
+}
+
 export interface Plan {
   key: string;
   /** Empty for the built-in plans; custom plans have the name the manager chose. */
@@ -595,6 +717,8 @@ export const api = {
   addExpense: (input: ExpenseInput) => invoke<number>("add_expense", { input }),
   deleteExpense: (id: number) => invoke<void>("delete_expense", { id }),
   report: (from: string, to: string) => invoke<Report>("report", { from, to }),
+  businessReports: (from: string, to: string, prevFrom: string, prevTo: string) =>
+    invoke<BusinessReports>("business_reports", { from, to, prevFrom, prevTo }),
 
   listServices: () => invoke<Service[]>("list_services"),
   addService: (input: { name: string; price_toman: number }) =>

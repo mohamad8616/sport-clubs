@@ -18,6 +18,7 @@ mod members;
 mod prefs;
 mod products;
 mod profile;
+mod reports;
 mod throttle;
 mod users;
 
@@ -106,6 +107,7 @@ fn main() {
             finance::add_expense,
             finance::delete_expense,
             finance::report,
+            reports::business_reports,
             backup::backup_database,
             backup::restore_database,
             backup::export_text_file,

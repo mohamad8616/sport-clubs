@@ -16,10 +16,11 @@ import { OtherIncome } from "./OtherIncome";
 import { AccountingDebts } from "./Debts";
 import { Select } from "./Select";
 import { AmountToggleButton, HIDDEN_NUMBER } from "./AmountToggle";
+import { BusinessReportsPanel } from "./Reports";
 
 const CATEGORIES = ["rent", "salary", "equipment", "utilities", "other"];
 
-export function Finance() {
+export function Finance({ clubName }: { clubName: string }) {
   const { t, lang } = useI18n();
   const errorText = useErrorText();
   const confirm = useConfirm();
@@ -83,6 +84,9 @@ export function Finance() {
   }
 
   const bounds = useMemo(() => jalaliMonthBounds(jy, jm), [jy, jm]);
+  const prevBounds = useMemo(() => {
+    return jm === 1 ? jalaliMonthBounds(jy - 1, 12) : jalaliMonthBounds(jy, jm - 1);
+  }, [jy, jm]);
 
   useEffect(() => {
     let cancelled = false;
@@ -275,6 +279,15 @@ export function Finance() {
           </div>
         </>
       )}
+
+      <BusinessReportsPanel
+        clubName={clubName}
+        from={bounds.from}
+        to={bounds.to}
+        prevFrom={prevBounds.from}
+        prevTo={prevBounds.to}
+        version={version}
+      />
 
       <OtherIncome
         from={bounds.from}

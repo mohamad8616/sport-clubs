@@ -177,7 +177,7 @@ function App() {
       {view === "products" && <Products manager={manager} clubName={clubName} />}
       {view === "now" && martialArts && <Now />}
       {view === "classes" && martialArts && <Classes manager={manager} />}
-      {view === "accounting" && manager && <Finance />}
+      {view === "accounting" && manager && <Finance clubName={clubName} />}
       {view === "staff" && manager && <Staff />}
       {view === "profile" && <ProfilePage manager={manager} />}
       {view === "backup" && manager && <BackupPanel onRestored={restored} />}

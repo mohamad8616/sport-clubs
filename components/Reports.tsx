@@ -142,7 +142,7 @@ function ReportModal({
         <div className="report-toolbar report-actions">
           <span className="muted small">{t("report_print_hint")}</span>
           <span className="actions">
-            <button type="button" className="btn" onClick={onClose}>
+            <button type="button" className="btn" autoFocus onClick={onClose}>
               {t("close")}
             </button>
             <button type="button" className="btn btn-primary" onClick={() => window.print()}>

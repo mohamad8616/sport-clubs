@@ -139,6 +139,8 @@ fn dispatch(cmd: &str, args: &Value, state: &AppState) -> Result<Value, String> 
         // ---- preferences / club / profile ----
         "get_theme" => out(prefs::get_theme(s)?),
         "set_theme" => out(prefs::set_theme(arg(args, &["theme"])?, s)?),
+        "get_font_size" => out(prefs::get_font_size(s)?),
+        "set_font_size" => out(prefs::set_font_size(arg(args, &["size"])?, s)?),
         "update_club_name" => out(club::update_club_name(arg(args, &["name"])?, s)?),
         "get_profile" => out(profile::get_profile(s)?),
         "save_profile" => out(profile::save_profile(arg(args, &["input"])?, s)?),

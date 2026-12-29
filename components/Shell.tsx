@@ -63,6 +63,9 @@ export function Shell({
 
   return (
     <div className="app">
+      <a className="skip-link" href="#main-content">
+        {t("skip_to_content")}
+      </a>
       <aside className="sidebar">
         <div className="sidebar-brand">
           <div className="club-name">{clubName}</div>
@@ -90,7 +93,7 @@ export function Shell({
           </button>
         </div>
       </aside>
-      <main className="content" ref={contentRef}>
+      <main className="content" id="main-content" tabIndex={-1} ref={contentRef}>
         <div key={view} className="view-enter">
           {children}
         </div>

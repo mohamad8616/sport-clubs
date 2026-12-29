@@ -95,6 +95,8 @@ fn main() {
             club::update_club_name,
             prefs::get_theme,
             prefs::set_theme,
+            prefs::get_font_size,
+            prefs::set_font_size,
             profile::get_profile,
             profile::save_profile,
             datefix::bad_dates_overview,

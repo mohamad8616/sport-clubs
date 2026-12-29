@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { api, Lang } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { applyTheme, isTheme, THEMES, THEME_SWATCH, Theme } from "@/lib/theme";
+import { applyFontSize, FONT_SIZES, FontSize, isFontSize } from "@/lib/fontSize";
 import { useAction, useErrorText, useSaveShortcut } from "./common";
 import { useToast } from "./Toast";
 import { Prices } from "./Prices";
@@ -22,6 +23,7 @@ export function Settings({
   const errorText = useErrorText();
   const run = useAction();
   const [theme, setThemeState] = useState<Theme>("dark");
+  const [fontSize, setFontSizeState] = useState<FontSize>("medium");
   const [name, setName] = useState(clubName);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -30,6 +32,17 @@ export function Settings({
     api
       .getTheme()
       .then((th) => setThemeState(isTheme(th) ? th : "dark"))
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    api
+      .getFontSize()
+      .then((s) => {
+        const size = isFontSize(s) ? s : "medium";
+        setFontSizeState(size);
+        applyFontSize(size);
+      })
       .catch(() => {});
   }, []);
 
@@ -53,6 +66,14 @@ export function Settings({
     if (ok) {
       setThemeState(th);
       applyTheme(th);
+    }
+  }
+
+  async function chooseFontSize(size: FontSize) {
+    const ok = await run(() => api.setFontSize(size), "toast_font_size_changed");
+    if (ok) {
+      setFontSizeState(size);
+      applyFontSize(size);
     }
   }
 
@@ -112,6 +133,27 @@ export function Settings({
                 <span className="sw" style={{ background: THEME_SWATCH[th][1] }} />
               </div>
               <strong>{t(`theme_${th}`)}</strong>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="panel">
+        <h2 className="subtitle">{t("font_size_title")}</h2>
+        <p className="muted small">{t("font_size_note")}</p>
+        <div className="cards">
+          {FONT_SIZES.map((size) => (
+            <button
+              key={size}
+              type="button"
+              className={`btn font-size-btn ${fontSize === size ? "btn-primary" : ""}`}
+              aria-pressed={fontSize === size}
+              onClick={() => chooseFontSize(size)}
+            >
+              <span className={`font-sample ${size}`} aria-hidden="true">
+                Aa
+              </span>
+              {t(`font_size_${size}`)}
             </button>
           ))}
         </div>

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { api, ClubType, User } from "@/lib/api";
 import { I18nProvider, useI18n } from "@/lib/i18n";
 import { applyTheme } from "@/lib/theme";
+import { applyFontSize } from "@/lib/fontSize";
 import { LanguageStep, SetupWizard } from "@/components/Setup";
 import { Login } from "@/components/Login";
 import { Shell, View } from "@/components/Shell";
@@ -50,6 +51,11 @@ function App() {
     } catch {
       applyTheme("dark");
     }
+    try {
+      applyFontSize(await api.getFontSize());
+    } catch {
+      applyFontSize("medium");
+    }
 
     const info = await api.getAppState();
     if (info.language) setLang(info.language);
@@ -91,6 +97,35 @@ function App() {
     next();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Keyboard shortcut: Ctrl+K (or Cmd+K) opens the Members page and focuses its search box.
+  // The "/" key does the same when the user is not typing in a field.
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (!user || stage !== "home") return;
+      const target = e.target as HTMLElement | null;
+      const typing =
+        !!target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable);
+      const ctrlK = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k";
+      const slash = e.key === "/" && !typing && !e.ctrlKey && !e.metaKey && !e.altKey;
+      if (!ctrlK && !slash) return;
+      if (!allowedViews(user, clubType === "martial_arts").includes("members")) return;
+      e.preventDefault();
+      goView("members");
+      window.setTimeout(() => {
+        const el = document.getElementById("members-search") as HTMLInputElement | null;
+        el?.focus();
+        el?.select();
+      }, 60);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, clubType, stage]);
 
   function goView(v: View) {
     setView(v);

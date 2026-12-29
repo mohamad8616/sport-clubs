@@ -103,7 +103,7 @@ export function ReceiptModal({
           <button type="button" className="btn" onClick={onClose}>
             {t("close")}
           </button>
-          <button type="button" className="btn btn-primary" onClick={() => window.print()}>
+          <button type="button" className="btn btn-primary" autoFocus onClick={() => window.print()}>
             {t("receipt_print")}
           </button>
         </div>

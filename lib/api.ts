@@ -624,6 +624,8 @@ export const api = {
 
   getTheme: () => invoke<string>("get_theme"),
   setTheme: (theme: string) => invoke<void>("set_theme", { theme }),
+  getFontSize: () => invoke<string>("get_font_size"),
+  setFontSize: (size: string) => invoke<void>("set_font_size", { size }),
 
   getProfile: () => invoke<Profile>("get_profile"),
   saveProfile: (profile: Profile) =>

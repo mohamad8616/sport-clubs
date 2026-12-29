@@ -79,6 +79,13 @@ def main():
         assert call("get_theme") == "dark"
         call("set_theme", theme="light")
         assert call("get_theme") == "light"
+        call_err("err_theme", "set_theme", theme="neon")
+        assert call("get_font_size") == "medium"
+        call("set_font_size", size="large")
+        assert call("get_font_size") == "large"
+        call("set_font_size", size="small")
+        assert call("get_font_size") == "small"
+        call_err("err_font_size", "set_font_size", size="huge")
 
         u = call(
             "complete_setup",
@@ -699,6 +706,7 @@ EXPECTED_COMMANDS = {
     "list_product_purchases", "add_product_sale", "void_product_sale", "list_product_sales",
     "get_product_sale", "product_report", "list_stock_movements",
     "bad_dates_overview", "member_bad_dates", "fix_member_dates", "business_reports",
+    "get_font_size", "set_font_size",
 }
 
 

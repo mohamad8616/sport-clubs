@@ -431,11 +431,16 @@ export function Members({
       )}
 
       <input
+        id="members-search"
         className="input"
         placeholder={t("search_members")}
+        aria-label={t("search_members")}
+        aria-keyshortcuts="Control+K"
+        title={t("search_shortcut_hint")}
         value={search}
         onChange={(e) => onSearch(e.target.value)}
       />
+      <p className="muted small">{t("search_shortcut_hint")}</p>
 
       <div className="members-toolbar" ref={toolbarRef}>
         <div className="toolbar-group">

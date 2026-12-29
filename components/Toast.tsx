@@ -52,10 +52,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={api}>
       {children}
-      <div className="toast-stack" role="status" aria-live="polite">
+      <div className="toast-stack" aria-live="polite">
         {items.map((item) => (
           <div
             key={item.id}
+            role={item.kind === "error" ? "alert" : "status"}
             className={`toast toast-${item.kind} ${item.leaving ? "toast-out" : "toast-in"}`}
           >
             <span>{item.text}</span>

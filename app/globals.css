@@ -12,6 +12,52 @@
 
 * { box-sizing: border-box; }
 
+/* Text size setting */
+html { line-height: 1.55; }
+html[data-font-size="small"] { font-size: 14px; }
+html[data-font-size="medium"], html:not([data-font-size]) { font-size: 16px; }
+html[data-font-size="large"] { font-size: 19px; }
+
+/* Visible keyboard focus */
+:where(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.side-link:focus-visible, .btn:focus-visible, .option:focus-visible, .theme-card:focus-visible,
+.report-card:focus-visible, .font-size-btn:focus-visible, .link-btn:focus-visible,
+.toast-close:focus-visible, .sort-option:focus-visible, .filter-chip:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.skip-link {
+  position: absolute;
+  inset-inline-start: 10px;
+  top: -70px;
+  z-index: 300;
+  padding: 10px 16px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-weight: 700;
+  text-decoration: none;
+  transition: top 0.15s ease;
+}
+.skip-link:focus { top: 10px; }
+.font-size-btn { display: inline-flex; align-items: center; gap: 8px; }
+.font-sample { font-weight: 700; line-height: 1; }
+.font-sample.small { font-size: 0.85rem; }
+.font-sample.medium { font-size: 1rem; }
+.font-sample.large { font-size: 1.2rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 html, body {
   margin: 0;
   min-height: 100%;
@@ -199,6 +245,19 @@ h1 { margin: 0; font-size: 1.6rem; }
 
 /* Status colors: clearly green, orange, and red */
 .pill { font-weight: 700; }
+.pill.paid, .pill.on, .pill.settled, .pill.debt, .pill.unpaid, .pill.guest {
+  border: 1px solid rgba(255, 255, 255, 0.45);
+}
+.pill.ending { border: 1px solid rgba(0, 0, 0, 0.4); }
+.pill.guest { background: #1d4ed8; color: #ffffff; }
+.pill.paid::before, .pill.on::before, .pill.settled::before {
+  content: "✓"; margin-inline-end: 4px; font-weight: 900;
+}
+.pill.ending::before, .pill.debt::before {
+  content: "!"; margin-inline-end: 4px; font-weight: 900;
+}
+.pill.unpaid::before { content: "✕"; margin-inline-end: 4px; font-weight: 900; }
+.pill.guest::before { content: "◇"; margin-inline-end: 4px; font-weight: 900; }
 .pill.paid { background: #16a34a; color: #ffffff; }
 .pill.ending { background: #f97316; color: #1c1917; }
 .pill.unpaid { background: #dc2626; color: #ffffff; }

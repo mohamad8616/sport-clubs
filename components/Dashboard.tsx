@@ -8,6 +8,7 @@ import { formatToman } from "@/lib/money";
 import { fullName } from "@/lib/names";
 import { num } from "@/lib/time";
 import { useErrorText } from "./common";
+import { AmountToggleButton, HIDDEN_NUMBER } from "./AmountToggle";
 import { Select } from "./Select";
 
 /** Home screen: live club counts, today's finances (managers), and an expiring-member call list. */
@@ -16,6 +17,8 @@ export function Dashboard({ manager }: { manager: boolean }) {
   const errorText = useErrorText();
   const [days, setDays] = useState(7);
   const [data, setData] = useState<DashboardSummary | null>(null);
+  // Today's money amounts start hidden; the manager can show them with the button.
+  const [hideNumbers, setHideNumbers] = useState(true);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -62,17 +65,27 @@ export function Dashboard({ manager }: { manager: boolean }) {
             </div>
             {manager ? (
               <div className={`stat ${data.today_net >= 0 ? "stat-good" : "stat-bad"}`}>
-                <span className="stat-label">{t("dash_today_net")}</span>
-                <span className="stat-value">{formatToman(data.today_net, lang)}</span>
+                <div className="block-head">
+                  <span className="stat-label">{t("dash_today_net")}</span>
+                  <AmountToggleButton hidden={hideNumbers} onToggle={() => setHideNumbers((v) => !v)} />
+                </div>
+                <span className="stat-value">
+                  {hideNumbers ? HIDDEN_NUMBER : formatToman(data.today_net, lang)}
+                </span>
                 <span className="muted small">
                   {t("income")}:{" "}
-                  {formatToman(data.today_income + data.today_product_sales, lang)} ·{" "}
-                  {t("expenses")}: {formatToman(data.today_expenses, lang)}
+                  {hideNumbers
+                    ? HIDDEN_NUMBER
+                    : formatToman(data.today_income + data.today_product_sales, lang)}{" "}
+                  · {t("expenses")}:{" "}
+                  {hideNumbers ? HIDDEN_NUMBER : formatToman(data.today_expenses, lang)}
                 </span>
                 {data.today_product_profit !== 0 && (
                   <span className="muted small">
                     {t("dash_products_profit", {
-                      amount: formatToman(data.today_product_profit, lang),
+                      amount: hideNumbers
+                        ? HIDDEN_NUMBER
+                        : formatToman(data.today_product_profit, lang),
                     })}
                   </span>
                 )}

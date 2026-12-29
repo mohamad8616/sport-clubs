@@ -8,7 +8,6 @@ import { FullscreenToggle } from "./FullscreenToggle";
 export type View =
   | "home"
   | "members"
-  | "checkin"
   | "products"
   | "now"
   | "classes"
@@ -50,7 +49,6 @@ export function Shell({
   const items: { key: View; label: string }[] = [
     { key: "home", label: t("nav_home") },
     { key: "members", label: t("nav_members") },
-    { key: "checkin", label: t("nav_checkin") },
     { key: "products", label: t("nav_products") },
   ];
   if (martialArts) items.push({ key: "now", label: t("nav_now") });

@@ -3,20 +3,29 @@
 import { useEffect, useState } from "react";
 import { api, CurrentClass } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
-import { formatTime } from "@/lib/time";
-import { useErrorText } from "./common";
+import { formatTime, num } from "@/lib/time";
+import { useAction, useErrorText } from "./common";
 import { RosterRow, StatusToggleButton } from "./RosterRow";
 
 export function Now() {
   const { t, lang } = useI18n();
   const errorText = useErrorText();
+  const run = useAction();
   const [data, setData] = useState<CurrentClass | null>(null);
   const [showStatus, setShowStatus] = useState(true);
+  // Class attendance: checkboxes appear next to the names and selected members are checked in together.
+  const [taking, setTaking] = useState(false);
+  const [selected, setSelected] = useState<number[]>([]);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   async function load() {
     try {
-      setData(await api.currentClass());
+      const c = await api.currentClass();
+      setData(c);
+      setSelected((prev) =>
+        prev.filter((id) => c.roster.some((r) => r.member_id === id && r.active && !r.checked_in_today)),
+      );
       setError("");
     } catch (e) {
       setError(errorText(e));
@@ -41,6 +50,35 @@ export function Now() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const roster = data?.roster ?? [];
+  const eligible = roster.filter((r) => r.active && !r.checked_in_today).map((r) => r.member_id);
+  const allSelected = eligible.length > 0 && eligible.every((id) => selected.includes(id));
+
+  function toggleTaking() {
+    setTaking((v) => !v);
+    setSelected([]);
+  }
+
+  function toggleMember(id: number) {
+    setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  }
+
+  function toggleAll() {
+    setSelected(allSelected ? [] : eligible);
+  }
+
+  async function submitAttendance() {
+    if (busy || selected.length === 0) return;
+    setBusy(true);
+    const ok = await run(() => api.checkInMany(selected), "toast_checked_in");
+    setBusy(false);
+    if (ok) {
+      setSelected([]);
+      setTaking(false);
+      await load();
+    }
+  }
 
   return (
     <section className="section">
@@ -74,16 +112,52 @@ export function Now() {
 
           <div className="block-head">
             <h3 className="block-title">{t("roster_title", { name: data.class.name })}</h3>
-            {data.roster.length > 0 && (
-              <StatusToggleButton hidden={!showStatus} onToggle={() => setShowStatus((v) => !v)} />
+            {roster.length > 0 && (
+              <div className="inline-form">
+                <StatusToggleButton hidden={!showStatus} onToggle={() => setShowStatus((v) => !v)} />
+                <button type="button" className="btn btn-small" aria-pressed={taking} onClick={toggleTaking}>
+                  {taking ? t("cancel") : t("check_in")}
+                </button>
+              </div>
             )}
           </div>
-          {data.roster.length === 0 ? (
+
+          {taking && (
+            <div className="attendance-bar">
+              <label className="attendance-all">
+                <input
+                  type="checkbox"
+                  className="roster-check"
+                  checked={allSelected}
+                  disabled={eligible.length === 0}
+                  onChange={toggleAll}
+                />
+                <span>{t("select_all")}</span>
+              </label>
+              <button
+                type="button"
+                className="btn btn-small btn-primary"
+                disabled={busy || selected.length === 0}
+                onClick={submitAttendance}
+              >
+                {t("check_in_selected", { n: num(selected.length, lang) })}
+              </button>
+            </div>
+          )}
+
+          {roster.length === 0 ? (
             <p className="muted">{t("roster_empty")}</p>
           ) : (
             <div className="list">
-              {data.roster.map((r) => (
-                <RosterRow key={r.member_id} r={r} hideStatus={!showStatus} />
+              {roster.map((r) => (
+                <RosterRow
+                  key={r.member_id}
+                  r={r}
+                  hideStatus={!showStatus}
+                  selectable={taking}
+                  selected={selected.includes(r.member_id)}
+                  onSelect={toggleMember}
+                />
               ))}
             </div>
           )}

@@ -300,6 +300,50 @@ pub fn check_in(member_id: i64, state: State<AppState>) -> Result<(), String> {
     Ok(())
 }
 
+/// Checks in several members at once (class attendance). Members that are inactive, missing,
+/// or already checked in today are skipped. Returns the number of new check-ins.
+#[tauri::command]
+pub fn check_in_many(member_ids: Vec<i64>, state: State<AppState>) -> Result<i64, String> {
+    require_user(&state)?;
+    let mut conn = state.db.lock().map_err(err)?;
+    let tx = conn.transaction().map_err(err)?;
+    let mut added = 0i64;
+    for member_id in member_ids {
+        let active: Option<i64> = tx
+            .query_row(
+                "SELECT active FROM members WHERE id = ?1",
+                params![member_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(err)?;
+        if active != Some(1) {
+            continue;
+        }
+        let already: bool = tx
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM attendance
+                                WHERE member_id = ?1
+                                  AND date(checked_in_at) = date('now', 'localtime'))",
+                params![member_id],
+                |r| r.get(0),
+            )
+            .map_err(err)?;
+        if already {
+            continue;
+        }
+        tx.execute(
+            "INSERT INTO attendance (member_id, checked_in_at)
+             VALUES (?1, datetime('now', 'localtime'))",
+            params![member_id],
+        )
+        .map_err(err)?;
+        added += 1;
+    }
+    tx.commit().map_err(err)?;
+    Ok(added)
+}
+
 #[tauri::command]
 pub fn list_today_check_ins(state: State<AppState>) -> Result<Vec<CheckIn>, String> {
     require_user(&state)?;

@@ -65,7 +65,7 @@ export const HELP: Record<Lang, HelpSection[]> = {
     {
       title: "7. Check-in",
       paragraphs: [
-        "Use \"Check-in\" when a member arrives. Each member can be checked in once per day. Press Enter to check in the first matching member right away without touching the mouse, then keep typing for the next person. The check-in list shows today's arrivals.",
+        "Use the \"Check in\" button in the Current class page when members arrive. Click it, tick the members who are present, then click \"Check in selected\". Each member can be checked in once per day; members already checked in today show a tick and cannot be chosen again.",
       ],
     },
     {
@@ -181,7 +181,7 @@ export const HELP: Record<Lang, HelpSection[]> = {
     {
       title: "۷. ثبت حضور",
       paragraphs: [
-        "وقتی عضو می‌آید از «ثبت حضور» استفاده کنید. هر عضو در هر روز یک بار ثبت حضور می‌شود. با زدن Enter اولین عضوِ پیدا‌شده بلافاصله ثبت حضور می‌شود تا بدون ماوس بتوانید حضورهای پیاپی را سریع ثبت کنید. فهرست ثبت حضور، حضورهای امروز را نشان می‌دهد.",
+        "وقتی اعضا می‌آیند، در صفحه «کلاس فعلی» از دکمه «ثبت حضور» استفاده کنید. روی آن بزنید، جلوی نام اعضای حاضر را تیک بزنید و سپس «ثبت حضور انتخاب‌شده‌ها» را بزنید. هر عضو در هر روز یک بار ثبت حضور می‌شود؛ اعضایی که امروز ثبت شده‌اند تیک‌خورده و غیرفعال نمایش داده می‌شوند.",
       ],
     },
     {
@@ -297,7 +297,7 @@ export const HELP: Record<Lang, HelpSection[]> = {
     {
       title: "٧. ئامادەبوون",
       paragraphs: [
-        "کاتێک ئەندام دێت «ئامادەبوون» بەکاربهێنە. هەر ئەندامێک ڕۆژانە یەک جار ئامادە دەکرێت. Enter دابگرە بۆ ئامادەکردنی یەکەم ئەندامی گونجاو دەستبەجێ بێ دەست لێدانی ماوس، پاشان بەردەوام بە لە نووسین بۆ کەسی داهاتوو. لیستی ئامادەبوون هاتنەکانی ئەمڕۆ نیشان دەدات.",
+        "کاتێک ئەندامان دێن، لە پەڕەی «پۆلی ئێستا» دوگمەی «تۆمارکردنی ئامادەبوون» بەکاربهێنە. کلیکی بکە، لەبەردەم ناوی ئەندامانی ئامادە تیک بکە، پاشان «تۆمارکردنی ئامادەبوونی هەڵبژێردراوەکان» دابگرە. هەر ئەندامێک ڕۆژانە یەک جار ئامادە دەکرێت؛ ئەندامانی ئەمڕۆ تیکخراو و ناچالاک پیشان دەدرێن.",
       ],
     },
     {

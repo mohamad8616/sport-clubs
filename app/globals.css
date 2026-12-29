@@ -455,6 +455,10 @@ h3, .block-title { font-size: 1.05rem; font-weight: 700; line-height: 1.5; }
 .member-result { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; padding: 9px 12px; border: none; border-radius: 8px; background: transparent; color: inherit; font: inherit; font-size: 0.95rem; text-align: start; cursor: pointer; }
 .member-result:hover, .member-result:focus-visible { background: color-mix(in srgb, var(--accent) 18%, transparent); outline: none; }
 .member-result[aria-selected="true"] { color: var(--accent); font-weight: 700; }
+.roster-check { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; flex-shrink: 0; margin-inline-end: 8px; vertical-align: middle; }
+.roster-check:disabled { cursor: not-allowed; opacity: 0.7; }
+.attendance-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 8px 12px; background: var(--surface-2); border-radius: 10px; }
+.attendance-all { display: inline-flex; align-items: center; cursor: pointer; }
 
 .list-item.inactive { opacity: 0.6; }
 

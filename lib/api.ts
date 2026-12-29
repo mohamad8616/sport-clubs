@@ -487,6 +487,8 @@ export const api = {
   setMemberActive: (id: number, active: boolean) =>
     invoke<void>("set_member_active", { id, active }),
   checkIn: (memberId: number) => invoke<void>("check_in", { memberId }),
+  /** Checks in several members at once; returns the number of new check-ins. */
+  checkInMany: (memberIds: number[]) => invoke<number>("check_in_many", { memberIds }),
   listTodayCheckIns: () => invoke<CheckIn[]>("list_today_check_ins"),
 
   listStaff: () => invoke<StaffUser[]>("list_staff"),

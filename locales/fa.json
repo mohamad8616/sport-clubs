@@ -652,5 +652,7 @@
   "amounts_show": "نمایش اعداد",
   "amounts_toggle_hint": "اعداد مالی این بخش را مخفی یا نمایش بده.",
   "summary_section": "خلاصه",
-  "debt_member_search": "جستجوی عضو با نام یا شماره تلفن"
+  "debt_member_search": "جستجوی عضو با نام یا شماره تلفن",
+  "select_all": "انتخاب همه",
+  "check_in_selected": "ثبت حضور انتخاب‌شده‌ها ({n})"
 }

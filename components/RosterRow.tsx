@@ -6,11 +6,33 @@ import { fullName } from "@/lib/names";
 import { PaymentPill } from "./Payment";
 
 /** One member of a class: name, check-in status, inactive label and payment colour. */
-export function RosterRow({ r, hideStatus = false }: { r: RosterEntry; hideStatus?: boolean }) {
+export function RosterRow({
+  r,
+  hideStatus = false,
+  selectable = false,
+  selected = false,
+  onSelect,
+}: {
+  r: RosterEntry;
+  hideStatus?: boolean;
+  selectable?: boolean;
+  selected?: boolean;
+  onSelect?: (memberId: number) => void;
+}) {
   const { t } = useI18n();
   return (
     <div className={`list-item ${r.active ? "" : "inactive"}`}>
       <span>
+        {selectable && (
+          <input
+            type="checkbox"
+            className="roster-check"
+            checked={selected || r.checked_in_today}
+            disabled={r.checked_in_today || !r.active}
+            onChange={() => onSelect?.(r.member_id)}
+            aria-label={fullName(r.first_name, r.last_name)}
+          />
+        )}
         {fullName(r.first_name, r.last_name)}{" "}
         {r.checked_in_today && <span className="pill on">{t("checked_in_short")}</span>}
       </span>

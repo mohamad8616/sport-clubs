@@ -66,6 +66,7 @@ fn main() {
             members::update_member,
             members::set_member_active,
             members::check_in,
+            members::check_in_many,
             members::list_today_check_ins,
             users::list_staff,
             users::create_receptionist,

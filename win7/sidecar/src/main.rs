@@ -165,6 +165,10 @@ fn dispatch(cmd: &str, args: &Value, state: &AppState) -> Result<Value, String> 
             arg(args, &["memberId", "member_id"])?,
             s,
         )?),
+        "check_in_many" => out(members::check_in_many(
+            arg(args, &["memberIds", "member_ids"])?,
+            s,
+        )?),
         "list_today_check_ins" => out(members::list_today_check_ins(s)?),
 
         // ---- staff ----

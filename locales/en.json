@@ -652,5 +652,7 @@
   "amounts_show": "Show numbers",
   "amounts_toggle_hint": "Hide or show the money amounts in this section.",
   "summary_section": "Summary",
-  "debt_member_search": "Search member by name or phone"
+  "debt_member_search": "Search member by name or phone",
+  "select_all": "Select all",
+  "check_in_selected": "Check in selected ({n})"
 }

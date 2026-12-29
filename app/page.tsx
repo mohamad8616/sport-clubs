@@ -9,7 +9,6 @@ import { Login } from "@/components/Login";
 import { Shell, View } from "@/components/Shell";
 import { Dashboard } from "@/components/Dashboard";
 import { Members } from "@/components/Members";
-import { CheckIn } from "@/components/CheckIn";
 import { Products } from "@/components/Products";
 import { Now } from "@/components/Now";
 import { Classes } from "@/components/Classes";
@@ -27,7 +26,7 @@ const VIEW_KEY = "gym:last-view";
 
 function allowedViews(user: User, martialArts: boolean): View[] {
   const manager = user.role === "owner" || user.role === "manager";
-  const out: View[] = ["home", "members", "checkin", "products"];
+  const out: View[] = ["home", "members", "products"];
   if (martialArts) out.push("now", "classes");
   if (manager) out.push("accounting", "staff");
   out.push("profile");
@@ -107,7 +106,6 @@ function App() {
       sessionStorage.removeItem("gym:members-search");
       sessionStorage.removeItem("gym:members-sort");
       sessionStorage.removeItem("gym:members-filters");
-      sessionStorage.removeItem("gym:checkin-search");
     } catch {
       /* sessionStorage unavailable */
     }
@@ -176,7 +174,6 @@ function App() {
       {view === "members" && (
         <Members martialArts={martialArts} manager={manager} clubName={clubName} />
       )}
-      {view === "checkin" && <CheckIn />}
       {view === "products" && <Products manager={manager} clubName={clubName} />}
       {view === "now" && martialArts && <Now />}
       {view === "classes" && martialArts && <Classes manager={manager} />}

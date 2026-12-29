@@ -17,6 +17,7 @@ import { Select } from "./Select";
 import { PaymentPill } from "./Payment";
 import { ReceiptData, ReceiptModal } from "./Receipt";
 import { JalaliDatePicker } from "./JalaliDatePicker";
+import { MemberDateFix } from "./DateFix";
 import { MemberDebts } from "./Debts";
 
 const SEARCH_KEY = "gym:members-search";
@@ -875,6 +876,8 @@ function MemberForm({
           <span className="muted small"> — {t("guest_hint")}</span>
         </span>
       </label>
+
+      {member && manager && <MemberDateFix memberId={member.id} onFixed={onDone} />}
 
       {showClass && (
         <div className="field">

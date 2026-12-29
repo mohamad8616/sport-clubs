@@ -210,6 +210,48 @@ export interface AccountInfo {
   active: boolean;
 }
 
+export interface BadSubscription {
+  id: number;
+  plan_key: string;
+  plan_name: string;
+  months: number;
+  amount: number;
+  paid_on: string;
+}
+
+export interface BadDebt {
+  id: number;
+  title: string;
+  incurred_on: string;
+}
+
+export interface BadDebtPayment {
+  id: number;
+  debt_id: number;
+  title: string;
+  paid_on: string;
+  amount: number;
+}
+
+/** A member with dates in the future (saved while the system clock was wrong). */
+export interface BadDates {
+  member_id: number;
+  member_name: string;
+  created_at: string;
+  created_at_future: boolean;
+  subscriptions: BadSubscription[];
+  debts: BadDebt[];
+  debt_payments: BadDebtPayment[];
+}
+
+export interface DateFixInput {
+  member_id: number;
+  created_at?: string | null;
+  subscriptions: { id: number; date: string }[];
+  debts: { id: number; date: string }[];
+  debt_payments: { id: number; date: string }[];
+}
+
 export interface Plan {
   key: string;
   /** Empty for the built-in plans; custom plans have the name the manager chose. */
@@ -527,6 +569,11 @@ export const api = {
   voidDebtPayment: (id: number) => invoke<void>("void_debt_payment", { id }),
   debtsOverview: (from: string, to: string) =>
     invoke<DebtsOverview>("debts_overview", { from, to }),
+
+  badDatesOverview: () => invoke<BadDates[]>("bad_dates_overview"),
+  memberBadDates: (memberId: number) =>
+    invoke<BadDates | null>("member_bad_dates", { memberId }),
+  fixMemberDates: (input: DateFixInput) => invoke<void>("fix_member_dates", { input }),
 
   listClasses: () => invoke<ClassInfo[]>("list_classes"),
   createClass: (input: ClassInput) => invoke<number>("create_class", { input }),

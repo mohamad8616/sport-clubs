@@ -6,7 +6,7 @@ use crate::access::{require_manager, require_user};
 use crate::income;
 use crate::AppState;
 
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 pub struct Plan {
     pub key: String,
     /// Empty for the built-in plans (their names come from the language files).
@@ -119,6 +119,11 @@ pub fn list_plans(state: State<AppState>) -> Result<Vec<Plan>, String> {
 #[tauri::command]
 pub fn create_plan(name: String, price: i64, state: State<AppState>) -> Result<Plan, String> {
     require_manager(&state)?;
+    let conn = state.db.lock().map_err(err)?;
+    create_plan_inner(&conn, &name, price)
+}
+
+pub fn create_plan_inner(conn: &Connection, name: &str, price: i64) -> Result<Plan, String> {
     let name = name.trim().to_string();
     if name.is_empty() || name.chars().count() > 40 {
         return Err("err_plan_name".into());
@@ -126,7 +131,6 @@ pub fn create_plan(name: String, price: i64, state: State<AppState>) -> Result<P
     if !(0..=MAX_AMOUNT).contains(&price) {
         return Err("err_amount".into());
     }
-    let conn = state.db.lock().map_err(err)?;
     let mut key = String::new();
     for n in 1..=10_000i64 {
         let candidate = format!("custom_{n}");
@@ -395,6 +399,23 @@ mod tests {
 
         let empty = build_report(&c, "2025-01-01", "2025-01-31").unwrap();
         assert_eq!((empty.income_total, empty.expense_total, empty.net), (0, 0, 0));
+    }
+
+    #[test]
+    fn custom_plans_can_be_added_and_listed() {
+        let c = Connection::open_in_memory().unwrap();
+        db::init(&c).unwrap();
+        let plan = create_plan_inner(&c, "Kids", 1_500_000).unwrap();
+        assert_eq!((plan.key.as_str(), plan.name.as_str(), plan.price_toman), ("custom_1", "Kids", 1_500_000));
+        assert_eq!(create_plan_inner(&c, "  ", 100).unwrap_err(), "err_plan_name");
+        assert_eq!(create_plan_inner(&c, "x".repeat(41).as_str(), 100).unwrap_err(), "err_plan_name");
+        assert_eq!(create_plan_inner(&c, "Other", 500_000).unwrap().key, "custom_2");
+        let stored: (String, i64) = c
+            .query_row("SELECT name, price_toman FROM plans WHERE key = 'custom_1'", [], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .unwrap();
+        assert_eq!(stored, ("Kids".to_string(), 1_500_000));
     }
 
     #[test]

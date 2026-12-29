@@ -654,5 +654,15 @@
   "summary_section": "خلاصه",
   "debt_member_search": "جستجوی عضو با نام یا شماره تلفن",
   "select_all": "انتخاب همه",
-  "check_in_selected": "ثبت حضور انتخاب‌شده‌ها ({n})"
+  "check_in_selected": "ثبت حضور انتخاب‌شده‌ها ({n})",
+  "fix_dates_title": "اصلاح تاریخ‌های اشتباه",
+  "fix_dates_note": "این تاریخ‌ها در آینده هستند. آن‌ها را به تاریخ درست تغییر بده.",
+  "fix_dates_action": "اصلاح تاریخ‌ها",
+  "fix_dates_save": "ذخیره تاریخ‌ها",
+  "membership_date": "تاریخ عضویت",
+  "toast_dates_fixed": "تاریخ‌ها اصلاح شد.",
+  "dash_bad_dates_title": "تاریخ‌های اشتباه",
+  "dash_bad_dates_note": "تاریخ برخی اعضا در آینده است. آن‌ها را اینجا اصلاح کنید.",
+  "bad_dates_count": "{n} تاریخ اشتباه",
+  "err_date_not_wrong": "فقط تاریخ‌های اشتباه (در آینده) قابل اصلاح هستند."
 }

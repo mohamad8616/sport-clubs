@@ -565,16 +565,17 @@ EXPECTED_COMMANDS = {
     "list_member_debts", "add_debt", "record_debt_payment", "void_debt", "void_debt_payment",
     "debts_overview",
     "create_class", "update_class", "delete_class", "class_roster", "set_member_class",
-    "current_class", "update_club_name", "list_plans", "update_plan_price", "list_expenses",
+    "current_class", "update_club_name", "list_plans", "create_plan", "update_plan_price", "list_expenses",
     "add_expense", "delete_expense", "report", "list_services", "add_service",
     "update_service_price", "set_service_active", "list_income", "add_income",
     "delete_income", "list_members", "create_member", "update_member", "set_member_active",
-    "check_in", "list_today_check_ins", "dashboard_summary", "get_theme", "set_theme",
+    "check_in", "check_in_many", "list_today_check_ins", "dashboard_summary", "get_theme", "set_theme",
     "get_profile", "save_profile", "list_staff", "create_receptionist",
     "remove_receptionist", "reset_receptionist_password", "list_products", "create_product",
     "update_product", "set_product_active", "add_product_purchase", "void_product_purchase",
     "list_product_purchases", "add_product_sale", "void_product_sale", "list_product_sales",
     "get_product_sale", "product_report", "list_stock_movements",
+    "bad_dates_overview", "member_bad_dates", "fix_member_dates",
 }
 
 

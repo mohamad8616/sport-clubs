@@ -7,6 +7,7 @@ mod backup;
 mod billing;
 mod classes;
 mod club;
+mod datefix;
 mod db;
 mod debts;
 mod finance;
@@ -95,6 +96,9 @@ fn main() {
             prefs::set_theme,
             profile::get_profile,
             profile::save_profile,
+            datefix::bad_dates_overview,
+            datefix::member_bad_dates,
+            datefix::fix_member_dates,
             finance::list_plans,
             finance::create_plan,
             finance::update_plan_price,

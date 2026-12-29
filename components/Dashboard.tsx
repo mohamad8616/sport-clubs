@@ -9,6 +9,7 @@ import { fullName } from "@/lib/names";
 import { num } from "@/lib/time";
 import { useErrorText } from "./common";
 import { AmountToggleButton, HIDDEN_NUMBER } from "./AmountToggle";
+import { BadDatesPanel } from "./DateFix";
 import { Select } from "./Select";
 
 /** Home screen: live club counts, today's finances (managers), and an expiring-member call list. */
@@ -97,6 +98,8 @@ export function Dashboard({ manager }: { manager: boolean }) {
               </div>
             )}
           </div>
+
+          {manager && <BadDatesPanel />}
 
           <div className="panel">
             <div className="row">

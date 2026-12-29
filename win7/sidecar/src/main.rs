@@ -39,6 +39,8 @@ mod billing;
 mod classes;
 #[path = "../../../src-tauri/src/club.rs"]
 mod club;
+#[path = "../../../src-tauri/src/datefix.rs"]
+mod datefix;
 #[path = "../../../src-tauri/src/db.rs"]
 mod db;
 #[path = "../../../src-tauri/src/debts.rs"]
@@ -170,6 +172,12 @@ fn dispatch(cmd: &str, args: &Value, state: &AppState) -> Result<Value, String> 
             s,
         )?),
         "list_today_check_ins" => out(members::list_today_check_ins(s)?),
+        "bad_dates_overview" => out(datefix::bad_dates_overview(s)?),
+        "member_bad_dates" => out(datefix::member_bad_dates(
+            arg(args, &["memberId", "member_id"])?,
+            s,
+        )?),
+        "fix_member_dates" => out(datefix::fix_member_dates(arg(args, &["input"])?, s)?),
 
         // ---- staff ----
         "list_staff" => out(users::list_staff(s)?),
@@ -236,6 +244,11 @@ fn dispatch(cmd: &str, args: &Value, state: &AppState) -> Result<Value, String> 
 
         // ---- finance (accounting) ----
         "list_plans" => out(finance::list_plans(s)?),
+        "create_plan" => out(finance::create_plan(
+            arg(args, &["name"])?,
+            arg(args, &["price"])?,
+            s,
+        )?),
         "update_plan_price" => out(finance::update_plan_price(
             arg(args, &["key"])?,
             arg(args, &["price"])?,

@@ -654,5 +654,15 @@
   "summary_section": "Summary",
   "debt_member_search": "Search member by name or phone",
   "select_all": "Select all",
-  "check_in_selected": "Check in selected ({n})"
+  "check_in_selected": "Check in selected ({n})",
+  "fix_dates_title": "Correct wrong dates",
+  "fix_dates_note": "These dates are in the future. Change them to the correct date.",
+  "fix_dates_action": "Fix dates",
+  "fix_dates_save": "Save dates",
+  "membership_date": "Membership date",
+  "toast_dates_fixed": "Dates corrected.",
+  "dash_bad_dates_title": "Wrong dates",
+  "dash_bad_dates_note": "These members have dates in the future. Fix them here.",
+  "bad_dates_count": "{n} wrong dates",
+  "err_date_not_wrong": "Only dates that are wrong (in the future) can be changed."
 }

@@ -459,6 +459,8 @@ h3, .block-title { font-size: 1.05rem; font-weight: 700; line-height: 1.5; }
 .roster-check:disabled { cursor: not-allowed; opacity: 0.7; }
 .attendance-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 8px 12px; background: var(--surface-2); border-radius: 10px; }
 .attendance-all { display: inline-flex; align-items: center; cursor: pointer; }
+.bad-dates-row { display: flex; flex-direction: column; gap: 8px; }
+.date-fix { padding: 12px; border: 1px solid var(--surface-2); border-radius: 10px; }
 
 .list-item.inactive { opacity: 0.6; }
 

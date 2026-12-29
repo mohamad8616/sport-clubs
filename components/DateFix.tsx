@@ -16,7 +16,7 @@ function planText(t: (key: string) => string, key: string, name: string) {
 
 function itemCount(d: BadDates) {
   return (
-    (d.created_at_future ? 1 : 0) + d.subscriptions.length + d.debts.length + d.debt_payments.length
+    (d.created_at_wrong ? 1 : 0) + d.subscriptions.length + d.debts.length + d.debt_payments.length
   );
 }
 
@@ -44,7 +44,7 @@ export function DateFixForm({ data, onFixed }: { data: BadDates; onFixed: () => 
     try {
       await api.fixMemberDates({
         member_id: data.member_id,
-        created_at: data.created_at_future ? createdAt : null,
+        created_at: data.created_at_wrong ? createdAt : null,
         subscriptions: data.subscriptions.map((s) => ({ id: s.id, date: subDates[s.id] })),
         debts: data.debts.map((d) => ({ id: d.id, date: debtDates[d.id] })),
         debt_payments: data.debt_payments.map((p) => ({ id: p.id, date: payDates[p.id] })),
@@ -65,7 +65,7 @@ export function DateFixForm({ data, onFixed }: { data: BadDates; onFixed: () => 
       </div>
       <p className="muted small">{t("fix_dates_note")}</p>
       <div className="grid-2">
-        {data.created_at_future && (
+        {data.created_at_wrong && (
           <div className="field">
             <label htmlFor={`fix-created-${data.member_id}`}>
               {t("membership_date")} — {formatDate(data.created_at.slice(0, 10), lang)}
@@ -73,6 +73,7 @@ export function DateFixForm({ data, onFixed }: { data: BadDates; onFixed: () => 
             <JalaliDatePicker
               id={`fix-created-${data.member_id}`}
               value={createdAt}
+              min="2000-01-01"
               max={today}
               onChange={setCreatedAt}
             />
@@ -87,6 +88,7 @@ export function DateFixForm({ data, onFixed }: { data: BadDates; onFixed: () => 
             <JalaliDatePicker
               id={`fix-sub-${data.member_id}-${s.id}`}
               value={subDates[s.id] ?? today}
+              min="2000-01-01"
               max={today}
               onChange={(v) => setSubDates((prev) => ({ ...prev, [s.id]: v }))}
             />
@@ -100,6 +102,7 @@ export function DateFixForm({ data, onFixed }: { data: BadDates; onFixed: () => 
             <JalaliDatePicker
               id={`fix-debt-${data.member_id}-${d.id}`}
               value={debtDates[d.id] ?? today}
+              min="2000-01-01"
               max={today}
               onChange={(v) => setDebtDates((prev) => ({ ...prev, [d.id]: v }))}
             />
@@ -113,6 +116,7 @@ export function DateFixForm({ data, onFixed }: { data: BadDates; onFixed: () => 
             <JalaliDatePicker
               id={`fix-dp-${data.member_id}-${p.id}`}
               value={payDates[p.id] ?? today}
+              min="2000-01-01"
               max={today}
               onChange={(v) => setPayDates((prev) => ({ ...prev, [p.id]: v }))}
             />

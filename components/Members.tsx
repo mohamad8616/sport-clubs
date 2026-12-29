@@ -1,17 +1,17 @@
 "use client";
 
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
-import { api, Billing, ClassInfo, Member, Plan, SubscriptionRow } from "@/lib/api";
+import { api, Billing, ClassInfo, Member, MemberHistory, MemberPaymentRow, Plan, SubscriptionRow } from "@/lib/api";
 import { saveCsvFile } from "@/lib/csv";
 import { useConfirm } from "@/lib/confirm";
 import { useI18n } from "@/lib/i18n";
 import { addDaysIso, addJalaliMonths, billedMonths, formatDate, toEnglishDigits, toPersianDigits } from "@/lib/jalali";
-import { formatToman } from "@/lib/money";
+import { formatToman, parseMoneyInput } from "@/lib/money";
 import { fullName } from "@/lib/names";
 import { planLabel, planLabelByKey } from "@/lib/plans";
 import { toIso } from "@/lib/period";
 import { formatTime } from "@/lib/time";
-import { useAction, useErrorText, useSaveShortcut } from "./common";
+import { MoneyInput, useAction, useErrorText, useSaveShortcut } from "./common";
 import { useToast } from "./Toast";
 import { Select } from "./Select";
 import { PaymentPill } from "./Payment";
@@ -26,6 +26,8 @@ const SORT_KEY = "gym:members-sort";
 const FILTER_KEY = "gym:members-filters";
 /** Value of the duration dropdown that switches to a manually chosen end date. */
 const MANUAL_END = "manual";
+/** Value of the duration dropdown that lets the manager enter a number of days. */
+const DAYS_MODE = "days";
 
 type SortKey = "name_asc" | "name_desc" | "newest" | "oldest" | "status" | "debt";
 type FilterStatus = "all" | "paid" | "ending" | "unpaid" | "guest";
@@ -165,9 +167,15 @@ function FilterIcon() {
 function useSubscriptionDuration(startIso: string, allowManual: boolean) {
   const [value, setValue] = useState("1");
   const [manualEnd, setManualEnd] = useState("");
+  const [days, setDays] = useState("30");
   const manual = allowManual && value === MANUAL_END;
-  const months = value === MANUAL_END ? 1 : Number(value);
+  const isDays = allowManual && value === DAYS_MODE;
+  const months = manual || isDays ? 1 : Number(value);
   const computedEnd = addJalaliMonths(startIso, months);
+  const dayCount = Math.floor(Number(toEnglishDigits(days)));
+  const daysValid = Number.isFinite(dayCount) && dayCount >= 1 && dayCount <= 3650;
+  const daysEnd = daysValid ? addDaysIso(startIso, dayCount) : computedEnd;
+  const customEnd = manual || isDays;
 
   // If the start moves past the chosen end date (payment date changed, or a running subscription
   // ends later), fall back to one month from the new start.
@@ -177,13 +185,13 @@ function useSubscriptionDuration(startIso: string, allowManual: boolean) {
     }
   }, [manual, manualEnd, startIso]);
 
-  const endDate = manual && manualEnd > startIso ? manualEnd : computedEnd;
-  const billed = manual ? billedMonths(startIso, endDate) ?? 1 : months;
+  const endDate = manual && manualEnd > startIso ? manualEnd : isDays ? daysEnd : computedEnd;
+  const billed = customEnd ? billedMonths(startIso, endDate) ?? 1 : months;
 
   function chooseValue(v: string) {
     if (v === MANUAL_END && value !== MANUAL_END) {
       // Start manual mode from the end date that is currently shown.
-      setManualEnd(addJalaliMonths(startIso, Number(value)));
+      setManualEnd(addJalaliMonths(startIso, Number(value) || 1));
     }
     setValue(v);
   }
@@ -198,6 +206,11 @@ function useSubscriptionDuration(startIso: string, allowManual: boolean) {
     value,
     setValue: chooseValue,
     manual,
+    isDays,
+    days,
+    setDays,
+    daysValid,
+    customEnd,
     months,
     billed,
     endDate,
@@ -812,9 +825,11 @@ function MemberForm({
   // The payment date (or debt date) can be chosen by hand, e.g. when a payment is entered late.
   const [paidOn, setPaidOn] = useState(() => toIso(new Date()));
   const [debtOn, setDebtOn] = useState(() => toIso(new Date()));
-  // Duration: 1–24 months by default, or a manually chosen end date for paid subscriptions.
+  // An optional amount that differs from the plan price (for example a discount or a custom package).
+  const [customAmount, setCustomAmount] = useState("");
+  // Duration: 1–24 months by default, a number of days, or a manually chosen end date.
   const duration = useSubscriptionDuration(paidOn, subMode === "paid");
-  const { months, endDate: paidEnd, billed, manual } = duration;
+  const { months, endDate: paidEnd, billed, manual, isDays, customEnd, daysValid } = duration;
 
   // Set once the member has been created, so a retry never creates a second one.
   const [createdId, setCreatedId] = useState<number | null>(null);
@@ -834,6 +849,7 @@ function MemberForm({
   const today = toIso(new Date());
   const plan = plans.find((p) => p.key === planKey);
   const priceTotal = plan ? plan.price_toman * billed : 0;
+  const effectiveAmount = customAmount.trim() ? parseMoneyInput(customAmount) : priceTotal;
   const selectedClass = classes.find((c) => String(c.id) === classId);
   const classDefaultPlan =
     selectedClass?.default_plan_key && plans.some((p) => p.key === selectedClass.default_plan_key)
@@ -867,9 +883,19 @@ function MemberForm({
       return;
     }
 
-    if (showSubscription && subMode !== "none" && priceTotal <= 0) {
-      setError(t("err_plan_price_not_set"));
-      return;
+    if (showSubscription && subMode !== "none") {
+      if (!customAmount.trim() && priceTotal <= 0) {
+        setError(t("err_plan_price_not_set"));
+        return;
+      }
+      if (customAmount.trim() && effectiveAmount <= 0) {
+        setError(t("err_amount"));
+        return;
+      }
+      if (subMode === "paid" && isDays && !daysValid) {
+        setError(t("err_days"));
+        return;
+      }
     }
 
     setBusy(true);
@@ -893,7 +919,14 @@ function MemberForm({
         await api.setMemberClass(id, Number(classId));
       }
       if (showSubscription && subMode === "paid" && !subDone) {
-        await api.addSubscription(id, billed, planKey, paidOn, manual ? paidEnd : undefined);
+        await api.addSubscription(
+          id,
+          billed,
+          planKey,
+          paidOn,
+          customEnd ? paidEnd : undefined,
+          customAmount.trim() ? effectiveAmount : undefined,
+        );
         setSubDone(true);
         const latest = (await api.listMemberSubscriptions(id))[0];
         if (latest) {
@@ -918,7 +951,7 @@ function MemberForm({
             plan: planLabelByKey(t, planKey, plans),
             months: t("month_option", { n: num(months) }),
           }),
-          amount: priceTotal,
+          amount: effectiveAmount,
           incurred_on: debtOn,
           plan_key: planKey,
           months,
@@ -1062,8 +1095,10 @@ function MemberForm({
                 disabled={created}
                 onClick={() => {
                   setSubMode(mode);
-                  // A manual end date only applies to paid subscriptions; debts use whole months.
-                  if (mode !== "paid" && duration.value === MANUAL_END) duration.setValue("1");
+                  // A manual end date or day count only applies to paid subscriptions; debts use whole months.
+                  if (mode !== "paid" && (duration.value === MANUAL_END || duration.value === DAYS_MODE)) {
+                    duration.setValue("1");
+                  }
                 }}
               >
                 {t(mode === "none" ? "sub_none" : mode === "paid" ? "sub_paid" : "sub_unpaid")}
@@ -1096,18 +1131,52 @@ function MemberForm({
                       value: String(i + 1),
                       label: t("month_option", { n: num(i + 1) }),
                     })),
-                    ...(subMode === "paid" ? [{ value: MANUAL_END, label: t("sub_manual_end") }] : []),
+                    ...(subMode === "paid"
+                      ? [
+                          { value: DAYS_MODE, label: t("sub_days_mode") },
+                          { value: MANUAL_END, label: t("sub_manual_end") },
+                        ]
+                      : []),
                   ]}
                 />
               </div>
+              {subMode === "paid" && isDays && (
+                <div className="field wide">
+                  <label htmlFor="member-days">{t("sub_days_count")}</label>
+                  <input
+                    id="member-days"
+                    type="number"
+                    min={1}
+                    max={3650}
+                    dir="ltr"
+                    className="input"
+                    value={duration.days}
+                    disabled={created}
+                    onChange={(e) => duration.setDays(toEnglishDigits(e.target.value))}
+                  />
+                  {!daysValid && <p className="field-error">{t("err_days")}</p>}
+                  <span className="muted small">{t("sub_days_hint")}</span>
+                </div>
+              )}
               <div className="field wide">
                 <span className="label-text">{t("price_preview")}</span>
                 <div className="duration-chip">
                   {priceTotal > 0 ? formatToman(priceTotal, lang) : t("price_not_set")}
+                  {customAmount.trim() && effectiveAmount > 0 && <> → {formatToman(effectiveAmount, lang)}</>}
                 </div>
-                {manual && priceTotal > 0 && (
+                {customEnd && priceTotal > 0 && (
                   <span className="muted small">{t("sub_billed_months", { n: num(billed) })}</span>
                 )}
+              </div>
+              <div className="field wide">
+                <label htmlFor="member-custom-amount">{t("custom_amount_label")}</label>
+                <MoneyInput
+                  id="member-custom-amount"
+                  value={customAmount}
+                  onChange={setCustomAmount}
+                  disabled={created}
+                />
+                <span className="muted small">{t("custom_amount_hint")}</span>
               </div>
               {subMode === "paid" ? (
                 <>
@@ -1132,7 +1201,7 @@ function MemberForm({
                       disabled={created}
                       onChange={duration.setEndDate}
                     />
-                    {manual && <span className="muted small">{t("end_date_hint")}</span>}
+                    {customEnd && <span className="muted small">{t("end_date_hint")}</span>}
                     <span className="muted small">
                       {t("sub_preview", {
                         start: formatDate(paidOn, lang),
@@ -1283,6 +1352,175 @@ function SubscriptionHistory({
   );
 }
 
+function MemberHistoryPanel({
+  member,
+  clubName,
+  plans,
+  version,
+}: {
+  member: Member;
+  clubName: string;
+  plans: Plan[];
+  version: number;
+}) {
+  const { t, lang } = useI18n();
+  const errorText = useErrorText();
+  const [data, setData] = useState<MemberHistory | null>(null);
+  const [error, setError] = useState("");
+  const [printOpen, setPrintOpen] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .memberHistory(member.id)
+      .then((h) => {
+        if (cancelled) return;
+        setData(h);
+        setError("");
+      })
+      .catch((e) => {
+        if (!cancelled) setError(errorText(e));
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [member.id, version]);
+
+  const numText = (n: number) => (lang === "fa" ? toPersianDigits(n) : String(n));
+  const titleOf = (p: MemberPaymentRow) => {
+    if (p.kind === "subscription") {
+      const plan = planLabelByKey(t, p.plan_key ?? "public", plans);
+      const months = p.months ? t("month_option", { n: numText(p.months) }) : "";
+      return `${plan} · ${months}`;
+    }
+    if (p.kind === "product") return p.title || t("record_kind_product");
+    return p.title;
+  };
+  const summary = data
+    ? t("member_records_summary", {
+        count: numText(data.total_attendance),
+        total: formatToman(data.total_paid, lang),
+      })
+    : "";
+
+  return (
+    <div className="detail-block wide">
+      <div className="block-head">
+        <span className="block-title">{t("member_records_title")}</span>
+        <button type="button" className="btn btn-small" disabled={!data} onClick={() => setPrintOpen(true)}>
+          {t("print_member_records")}
+        </button>
+      </div>
+      {error && <p className="error">{error}</p>}
+      {!data && !error && <p className="muted small">{t("loading")}</p>}
+      {data && (
+        <>
+          <p className="muted small">{summary}</p>
+          <div className="grid-2">
+            <div>
+              <h3 className="report-h3">{t("attendance_history")}</h3>
+              {data.attendance.length === 0 ? (
+                <p className="muted small">{t("attendance_empty")}</p>
+              ) : (
+                <div className="history">
+                  {data.attendance.map((a) => (
+                    <div key={a.id} className="history-row">
+                      <span>{formatDate(a.date, lang)}</span>
+                      <span className="muted small">{formatTime(a.time.slice(0, 5), lang)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+            <div>
+              <h3 className="report-h3">{t("payment_history")}</h3>
+              {data.payments.length === 0 ? (
+                <p className="muted small">{t("payments_empty")}</p>
+              ) : (
+                <div className="history">
+                  {data.payments.map((p) => (
+                    <div key={`${p.kind}-${p.id}`} className={`history-row ${p.voided ? "struck" : ""}`}>
+                      <div>
+                        <strong>{titleOf(p)}</strong>
+                        <div className="muted small">
+                          {t(`record_kind_${p.kind}`)} · {formatDate(p.date, lang)}
+                          {p.voided ? ` · ${t("voided")}` : ""}
+                        </div>
+                      </div>
+                      <span className="num">{formatToman(p.amount, lang)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </>
+      )}
+      {printOpen && data && (
+        <PrintDialog title={t("print_member_records")} clubName={clubName} onClose={() => setPrintOpen(false)}>
+          <p className="muted small">
+            {fullName(member.first_name, member.last_name)}
+            {member.phone ? ` · ${member.phone}` : ""} · {t("member_since")}: {formatDate(member.created_at, lang)}
+          </p>
+          <p>
+            <strong>{summary}</strong>
+          </p>
+          <h3 className="report-h3">{t("attendance_history")}</h3>
+          {data.attendance.length === 0 ? (
+            <p className="muted small">{t("attendance_empty")}</p>
+          ) : (
+            <table className="table report-table">
+              <thead>
+                <tr>
+                  <th>{t("col_date")}</th>
+                  <th>{t("col_time")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.attendance.map((a) => (
+                  <tr key={a.id}>
+                    <td>{formatDate(a.date, lang)}</td>
+                    <td>{formatTime(a.time.slice(0, 5), lang)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          <h3 className="report-h3">{t("payment_history")}</h3>
+          {data.payments.length === 0 ? (
+            <p className="muted small">{t("payments_empty")}</p>
+          ) : (
+            <table className="table report-table">
+              <thead>
+                <tr>
+                  <th>{t("col_date")}</th>
+                  <th>{t("col_kind")}</th>
+                  <th>{t("col_description")}</th>
+                  <th className="num">{t("col_amount")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.payments.map((p) => (
+                  <tr key={`${p.kind}-${p.id}`} className={p.voided ? "struck" : ""}>
+                    <td>{formatDate(p.date, lang)}</td>
+                    <td>
+                      {t(`record_kind_${p.kind}`)}
+                      {p.voided ? ` (${t("voided")})` : ""}
+                    </td>
+                    <td>{titleOf(p)}</td>
+                    <td className="num">{formatToman(p.amount, lang)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </PrintDialog>
+      )}
+    </div>
+  );
+}
+
 function MemberDetails({
   member,
   clubName,
@@ -1309,11 +1547,13 @@ function MemberDetails({
   const [planKey, setPlanKey] = useState("public");
   // The day the money was received; defaults to today but can be chosen by hand.
   const [paidOn, setPaidOn] = useState(today);
+  // An optional amount that differs from the plan price.
+  const [customAmount, setCustomAmount] = useState("");
   // A new subscription starts when the current one ends, or on the payment date if none is running.
   const startPreview = billing?.end_date && billing.end_date > paidOn ? billing.end_date : paidOn;
-  // Duration: 1–24 months by default, or a manually chosen end date.
+  // Duration: 1–24 months by default, a number of days, or a manually chosen end date.
   const duration = useSubscriptionDuration(startPreview, true);
-  const { months, endDate: endPreview, billed, manual } = duration;
+  const { months, endDate: endPreview, billed, manual, isDays, customEnd, daysValid } = duration;
   const [classId, setClassId] = useState<string>("");
   const [historyVersion, setHistoryVersion] = useState(0);
   const [debtVersion, setDebtVersion] = useState(0);
@@ -1350,9 +1590,28 @@ function MemberDetails({
   async function addSub(e: FormEvent) {
     e.preventDefault();
     if (busy) return;
+    if (!customAmount.trim() && priceTotal <= 0) {
+      toast.error(t("err_plan_price_not_set"));
+      return;
+    }
+    if (customAmount.trim() && effectiveAmount <= 0) {
+      toast.error(t("err_amount"));
+      return;
+    }
+    if (isDays && !daysValid) {
+      toast.error(t("err_days"));
+      return;
+    }
     setBusy(true);
     try {
-      await api.addSubscription(member.id, billed, planKey, paidOn, manual ? endPreview : undefined);
+      await api.addSubscription(
+        member.id,
+        billed,
+        planKey,
+        paidOn,
+        customEnd ? endPreview : undefined,
+        customAmount.trim() ? effectiveAmount : undefined,
+      );
       toast.success(t("toast_subscription_added"));
       const latest = (await api.listMemberSubscriptions(member.id))[0];
       if (latest) {
@@ -1370,8 +1629,10 @@ function MemberDetails({
         });
       }
       setPaidOn(toIso(new Date()));
+      setCustomAmount("");
       duration.setValue("1");
       duration.setManualEnd("");
+      duration.setDays("30");
       await load();
       setHistoryVersion((v) => v + 1);
     } catch (err) {
@@ -1398,6 +1659,7 @@ function MemberDetails({
   const num = (n: number) => (lang === "fa" ? toPersianDigits(n) : String(n));
   const plan = plans.find((p) => p.key === planKey);
   const priceTotal = plan ? plan.price_toman * billed : 0;
+  const effectiveAmount = customAmount.trim() ? parseMoneyInput(customAmount) : priceTotal;
   const assignedClass = classes.find((c) => String(c.id) === classId);
   const classDefaultPlan =
     assignedClass?.default_plan_key && plans.some((p) => p.key === assignedClass.default_plan_key)
@@ -1452,10 +1714,28 @@ function MemberDetails({
                       value: String(i + 1),
                       label: t("month_option", { n: num(i + 1) }),
                     })),
+                    { value: DAYS_MODE, label: t("sub_days_mode") },
                     { value: MANUAL_END, label: t("sub_manual_end") },
                   ]}
                 />
               </div>
+              {isDays && (
+                <div className="field">
+                  <label htmlFor={`sub-days-${member.id}`}>{t("sub_days_count")}</label>
+                  <input
+                    id={`sub-days-${member.id}`}
+                    type="number"
+                    min={1}
+                    max={3650}
+                    dir="ltr"
+                    className="input"
+                    value={duration.days}
+                    onChange={(e) => duration.setDays(toEnglishDigits(e.target.value))}
+                  />
+                  {!daysValid && <p className="field-error">{t("err_days")}</p>}
+                  <span className="muted small">{t("sub_days_hint")}</span>
+                </div>
+              )}
               {classDefaultPlan && (
                 <span className="muted small">{t("class_default_plan_hint")}</span>
               )}
@@ -1478,7 +1758,16 @@ function MemberDetails({
                   max={addJalaliMonths(startPreview, 120)}
                   onChange={duration.setEndDate}
                 />
-                {manual && <span className="muted small">{t("end_date_hint")}</span>}
+                {customEnd && <span className="muted small">{t("end_date_hint")}</span>}
+              </div>
+              <div className="field">
+                <label htmlFor={`sub-custom-amount-${member.id}`}>{t("custom_amount_label")}</label>
+                <MoneyInput
+                  id={`sub-custom-amount-${member.id}`}
+                  value={customAmount}
+                  onChange={setCustomAmount}
+                />
+                <span className="muted small">{t("custom_amount_hint")}</span>
               </div>
               <span className="muted small">
                 {t("sub_preview", {
@@ -1489,7 +1778,8 @@ function MemberDetails({
               <div className="row">
                 <span className="muted small">
                   {priceTotal > 0 ? formatToman(priceTotal, lang) : t("price_not_set")}
-                  {manual && priceTotal > 0 && <> · {t("sub_billed_months", { n: num(billed) })}</>}
+                  {customAmount.trim() && effectiveAmount > 0 && <> → {formatToman(effectiveAmount, lang)}</>}
+                  {customEnd && priceTotal > 0 && <> · {t("sub_billed_months", { n: num(billed) })}</>}
                 </span>
                 <button type="submit" className="btn btn-primary" disabled={busy}>
                   {t("add_subscription")}
@@ -1551,6 +1841,13 @@ function MemberDetails({
         clubName={clubName}
         version={debtVersion}
         onChanged={debtsChanged}
+      />
+
+      <MemberHistoryPanel
+        member={member}
+        clubName={clubName}
+        plans={plans}
+        version={historyVersion + debtVersion}
       />
 
       {error && <p className="error">{error}</p>}

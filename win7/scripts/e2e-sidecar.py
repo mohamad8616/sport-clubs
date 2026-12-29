@@ -281,6 +281,21 @@ def main():
             endDate=(past_date + datetime.timedelta(days=4200)).isoformat(),
         )
 
+        # ---- custom day count and custom amount on subscriptions ----
+        # A manager can sell 13 or 20 days and enter an amount that differs from the plan price.
+        s6 = call("create_member", input={"first_name": "Short", "last_name": "Plan", "is_guest": False, "phone": ""})
+        end13 = (past_date + datetime.timedelta(days=13)).isoformat()
+        call("add_subscription", memberId=s6, months=1, planKey=plan_key, paidOn=past, endDate=end13, amount=345000)
+        s6_sub = call("list_member_subscriptions", memberId=s6)[0]
+        assert s6_sub["start_date"] == past and s6_sub["end_date"] == end13, s6_sub
+        assert s6_sub["months"] == 1 and s6_sub["amount"] == 345000, s6_sub
+        call_err("err_amount", "add_subscription", memberId=s6, months=1, planKey=plan_key, amount=0)
+        s6b = call("create_member", input={"first_name": "Twenty", "last_name": "Days", "is_guest": False, "phone": ""})
+        end20 = (past_date + datetime.timedelta(days=20)).isoformat()
+        call("add_subscription", memberId=s6b, months=1, planKey=plan_key, paidOn=past, endDate=end20)
+        s6b_sub = call("list_member_subscriptions", memberId=s6b)[0]
+        assert s6b_sub["end_date"] == end20 and s6b_sub["months"] == 1 and s6b_sub["amount"] == 250000, s6b_sub
+
         # ---- class default plan and automatic payment correction ----
         other_plan = call("create_plan", name="Other Plan", price=700000)
         ccid = call("create_class", input={
@@ -377,6 +392,23 @@ def main():
         call_err("err_", "check_in", memberId=m1)
         assert len(call("list_today_check_ins")) >= 1
 
+        # ---- member record: all attendance and payments ----
+        hm = call("create_member", input={"first_name": "History", "last_name": "Member", "is_guest": False, "phone": ""})
+        call("check_in", memberId=hm)
+        end20 = (past_date + datetime.timedelta(days=20)).isoformat()
+        call("add_subscription", memberId=hm, months=1, planKey=plan_key, paidOn=past, endDate=end20, amount=777000)
+        hm_debt = call("add_debt", input={"member_id": hm, "title": "History debt", "amount": 300000, "incurred_on": past})
+        call("record_debt_payment", input={"debt_id": hm_debt, "amount": 120000, "paid_on": past})
+        hm_hist = call("member_history", memberId=hm)
+        assert hm_hist["total_attendance"] == 1 and len(hm_hist["attendance"]) == 1, hm_hist
+        assert len(hm_hist["payments"]) == 2, hm_hist
+        kinds = {p["kind"] for p in hm_hist["payments"]}
+        assert kinds == {"subscription", "debt"}, hm_hist
+        assert hm_hist["total_paid"] == 777000 + 120000, hm_hist
+        hist_sub = [p for p in hm_hist["payments"] if p["kind"] == "subscription"][0]
+        assert hist_sub["end_date"] == end20 and hist_sub["amount"] == 777000, hist_sub
+        call_err("err_member_not_found", "member_history", memberId=99999)
+
         # Bulk check-in skips inactive, missing and already checked-in members.
         ci1 = call("create_member", input={"first_name": "Bulk", "last_name": "One", "is_guest": False, "phone": ""})
         ci2 = call("create_member", input={"first_name": "Bulk", "last_name": "Two", "is_guest": False, "phone": ""})
@@ -447,7 +479,7 @@ def main():
         con.close()
         bad_rows = {r["member_id"]: r for r in call("bad_dates_overview")}
         assert dfm in bad_rows, bad_rows
-        assert bad_rows[dfm]["created_at_future"] is True, bad_rows[dfm]
+        assert bad_rows[dfm]["created_at_wrong"] is True, bad_rows[dfm]
         assert len(bad_rows[dfm]["subscriptions"]) == 1, bad_rows[dfm]
         assert len(bad_rows[dfm]["debts"]) == 1 and len(bad_rows[dfm]["debt_payments"]) == 1, bad_rows[dfm]
         assert call("member_bad_dates", memberId=dfm)["member_id"] == dfm
@@ -481,6 +513,27 @@ def main():
         })
         call_err("err_date_future", "fix_member_dates", input={
             "member_id": dfm, "created_at": tomorrow,
+            "subscriptions": [], "debts": [], "debt_payments": [],
+        })
+
+        # Very old dates (for example 1960) are also wrong and can be fixed only once.
+        oldm = call("create_member", input={"first_name": "Old", "last_name": "Clock", "is_guest": False, "phone": ""})
+        con = sqlite3.connect(active_db)
+        con.execute("UPDATE members SET created_at = '1960-05-01 10:00:00' WHERE id = ?", (oldm,))
+        con.commit()
+        con.close()
+        old_bad = {r["member_id"]: r for r in call("bad_dates_overview")}
+        assert oldm in old_bad and old_bad[oldm]["created_at_wrong"] is True, old_bad.get(oldm)
+        call_err("err_date_too_old", "fix_member_dates", input={
+            "member_id": oldm, "created_at": "1999-12-31",
+            "subscriptions": [], "debts": [], "debt_payments": [],
+        })
+        call("fix_member_dates", input={
+            "member_id": oldm, "created_at": "2022-01-01",
+            "subscriptions": [], "debts": [], "debt_payments": [],
+        })
+        call_err("err_date_not_wrong", "fix_member_dates", input={
+            "member_id": oldm, "created_at": "2023-01-01",
             "subscriptions": [], "debts": [], "debt_payments": [],
         })
 
@@ -710,7 +763,7 @@ EXPECTED_COMMANDS = {
     "list_product_purchases", "add_product_sale", "void_product_sale", "list_product_sales",
     "get_product_sale", "product_report", "list_stock_movements",
     "bad_dates_overview", "member_bad_dates", "fix_member_dates", "business_reports",
-    "get_font_size", "set_font_size", "renew_class_members",
+    "get_font_size", "set_font_size", "renew_class_members", "member_history",
 }
 
 

@@ -108,7 +108,7 @@ pub fn sell_subscription_on(
     today: &str,
     paid_on: &str,
 ) -> Result<String, String> {
-    sell_subscription_inner(conn, member_id, Some(months), plan_key, user_id, today, paid_on, None)
+    sell_subscription_inner(conn, member_id, Some(months), plan_key, user_id, today, paid_on, None, None)
 }
 
 /// Sells a subscription that ends on a manually chosen date instead of a preset number of
@@ -123,7 +123,7 @@ pub fn sell_subscription_until(
     paid_on: &str,
     end_date: &str,
 ) -> Result<String, String> {
-    sell_subscription_inner(conn, member_id, None, plan_key, user_id, today, paid_on, Some(end_date))
+    sell_subscription_inner(conn, member_id, None, plan_key, user_id, today, paid_on, Some(end_date), None)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -136,7 +136,13 @@ fn sell_subscription_inner(
     today: &str,
     paid_on: &str,
     end_date: Option<&str>,
+    custom_amount: Option<i64>,
 ) -> Result<String, String> {
+    if let Some(a) = custom_amount {
+        if a <= 0 {
+            return Err("err_amount".into());
+        }
+    }
     if let Some(m) = months {
         if !(1..=24).contains(&m) {
             return Err("err_months".into());
@@ -172,7 +178,7 @@ fn sell_subscription_inner(
         .optional()
         .map_err(err)?;
     let price = price.ok_or_else(|| "err_plan_not_found".to_string())?;
-    if price <= 0 {
+    if custom_amount.is_none() && price <= 0 {
         return Err("err_plan_price_not_set".into());
     }
 
@@ -202,7 +208,10 @@ fn sell_subscription_inner(
             (m, end)
         }
     };
-    let amount = price.checked_mul(billed).ok_or_else(|| "err_amount".to_string())?;
+    let amount = match custom_amount {
+        Some(a) => a,
+        None => price.checked_mul(billed).ok_or_else(|| "err_amount".to_string())?,
+    };
 
     conn.execute(
         "INSERT INTO subscriptions
@@ -262,6 +271,7 @@ pub fn renew_class_members(
             user.id,
             &today,
             &today,
+            None,
             None,
         )?;
         count += 1;
@@ -370,6 +380,7 @@ pub fn add_subscription(
     plan_key: String,
     paid_on: Option<String>,
     end_date: Option<String>,
+    amount: Option<i64>,
     state: State<AppState>,
 ) -> Result<String, String> {
     let user = require_user(&state)?;
@@ -382,8 +393,28 @@ pub fn add_subscription(
         _ => today.clone(),
     };
     match end_date.map(|e| e.trim().to_string()).filter(|e| !e.is_empty()) {
-        Some(end) => sell_subscription_until(&conn, member_id, &plan_key, user.id, &today, &paid, &end),
-        None => sell_subscription_on(&conn, member_id, months, &plan_key, user.id, &today, &paid),
+        Some(end) => sell_subscription_inner(
+            &conn,
+            member_id,
+            None,
+            &plan_key,
+            user.id,
+            &today,
+            &paid,
+            Some(&end),
+            amount,
+        ),
+        None => sell_subscription_inner(
+            &conn,
+            member_id,
+            Some(months),
+            &plan_key,
+            user.id,
+            &today,
+            &paid,
+            None,
+            amount,
+        ),
     }
 }
 
@@ -628,6 +659,45 @@ mod tests {
             .query_row("SELECT end_date FROM subscriptions WHERE member_id = 3", [], |r| r.get(0))
             .unwrap();
         assert_eq!(stored_end, "2027-02-27");
+    }
+
+    #[test]
+    fn a_custom_amount_replaces_the_plan_price() {
+        let c = setup();
+        let end = sell_subscription_inner(
+            &c,
+            1,
+            None,
+            "public",
+            1,
+            "2026-12-29",
+            "2026-12-29",
+            Some("2027-01-11"),
+            Some(350_000),
+        )
+        .unwrap();
+        assert_eq!(end, "2027-01-11");
+        let (amount, months): (i64, i64) = c
+            .query_row("SELECT amount, months FROM subscriptions", [], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap();
+        assert_eq!((amount, months), (350_000, 1));
+
+        // A plan without a price still works when the amount is entered by hand.
+        c.execute("UPDATE plans SET price_toman = 0 WHERE key = 'vip'", []).unwrap();
+        sell_subscription_inner(&c, 1, Some(1), "vip", 1, "2026-12-29", "2026-12-29", None, Some(900_000)).unwrap();
+        let vip_amount: i64 = c
+            .query_row("SELECT amount FROM subscriptions WHERE plan_key = 'vip'", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(vip_amount, 900_000);
+
+        assert_eq!(
+            sell_subscription_inner(&c, 1, Some(1), "public", 1, "2026-12-29", "2026-12-29", None, Some(0)).unwrap_err(),
+            "err_amount"
+        );
+        assert_eq!(
+            sell_subscription_inner(&c, 1, Some(1), "nope", 1, "2026-12-29", "2026-12-29", None, Some(1000)).unwrap_err(),
+            "err_plan_not_found"
+        );
     }
 
     #[test]

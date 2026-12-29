@@ -1,5 +1,6 @@
-//! Correcting dates that were saved with a wrong system clock (for example the year 2027).
-//! Only dates in the future (wrong dates) can be changed, and the new date cannot be in the future.
+//! Correcting dates that were saved with a wrong system clock.
+//! A date is wrong when it is in the future or before the year 2000 (for example 2027 or 1960).
+//! Only wrong dates can be changed once, and the new date must be a real past date.
 
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
@@ -40,7 +41,7 @@ pub struct BadDates {
     pub member_id: i64,
     pub member_name: String,
     pub created_at: String,
-    pub created_at_future: bool,
+    pub created_at_wrong: bool,
     pub subscriptions: Vec<BadSubscription>,
     pub debts: Vec<BadDebt>,
     pub debt_payments: Vec<BadDebtPayment>,
@@ -64,8 +65,15 @@ pub struct DateFixInput {
     pub debt_payments: Vec<IdDate>,
 }
 
+/// Dates before this day are treated as a wrong system clock (for example the year 1960).
+const MIN_VALID_DATE: &str = "2000-01-01";
+
 fn err<E: ToString>(e: E) -> String {
     e.to_string()
+}
+
+fn is_wrong_date(date: &str, today: &str) -> bool {
+    !date.is_empty() && (date > today || date < MIN_VALID_DATE)
 }
 
 fn today(conn: &Connection) -> Result<String, String> {
@@ -98,7 +106,7 @@ fn bad_dates_for(conn: &Connection, member_id: Option<i64>) -> Result<Vec<BadDat
 
     let mut out = Vec::new();
     for (mid, name, created_at) in members {
-        let created_at_future = !created_at.is_empty() && created_at.as_str() > today.as_str();
+        let created_at_wrong = is_wrong_date(&created_at, &today);
 
         let subscriptions: Vec<BadSubscription> = {
             let mut s = conn
@@ -108,12 +116,13 @@ fn bad_dates_for(conn: &Connection, member_id: Option<i64>) -> Result<Vec<BadDat
                      FROM subscriptions s
                      LEFT JOIN plans p ON p.key = s.plan_key
                      WHERE s.member_id = ?1 AND s.voided_at IS NULL
-                       AND COALESCE(NULLIF(s.paid_on, ''), substr(NULLIF(s.created_at, ''), 1, 10), s.start_date) > ?2
+                       AND (COALESCE(NULLIF(s.paid_on, ''), substr(NULLIF(s.created_at, ''), 1, 10), s.start_date) > ?2
+                            OR COALESCE(NULLIF(s.paid_on, ''), substr(NULLIF(s.created_at, ''), 1, 10), s.start_date) < ?3)
                      ORDER BY s.id",
                 )
                 .map_err(err)?;
             let rows = s
-                .query_map(params![mid, today], |r| {
+                .query_map(params![mid, today, MIN_VALID_DATE], |r| {
                     Ok(BadSubscription {
                         id: r.get(0)?,
                         plan_key: r.get(1)?,
@@ -135,12 +144,12 @@ fn bad_dates_for(conn: &Connection, member_id: Option<i64>) -> Result<Vec<BadDat
             let mut s = conn
                 .prepare(
                     "SELECT id, title, incurred_on FROM debts
-                     WHERE member_id = ?1 AND voided_at IS NULL AND incurred_on > ?2
+                     WHERE member_id = ?1 AND voided_at IS NULL AND (incurred_on > ?2 OR incurred_on < ?3)
                      ORDER BY id",
                 )
                 .map_err(err)?;
             let rows = s
-                .query_map(params![mid, today], |r| {
+                .query_map(params![mid, today, MIN_VALID_DATE], |r| {
                     Ok(BadDebt {
                         id: r.get(0)?,
                         title: r.get(1)?,
@@ -162,12 +171,12 @@ fn bad_dates_for(conn: &Connection, member_id: Option<i64>) -> Result<Vec<BadDat
                      FROM debt_payments p
                      JOIN debts d ON d.id = p.debt_id
                      WHERE p.member_id = ?1 AND p.voided_at IS NULL AND d.voided_at IS NULL
-                       AND p.paid_on > ?2
+                       AND (p.paid_on > ?2 OR p.paid_on < ?3)
                      ORDER BY p.id",
                 )
                 .map_err(err)?;
             let rows = s
-                .query_map(params![mid, today], |r| {
+                .query_map(params![mid, today, MIN_VALID_DATE], |r| {
                     Ok(BadDebtPayment {
                         id: r.get(0)?,
                         debt_id: r.get(1)?,
@@ -184,12 +193,12 @@ fn bad_dates_for(conn: &Connection, member_id: Option<i64>) -> Result<Vec<BadDat
             list
         };
 
-        if created_at_future || !subscriptions.is_empty() || !debts.is_empty() || !debt_payments.is_empty() {
+        if created_at_wrong || !subscriptions.is_empty() || !debts.is_empty() || !debt_payments.is_empty() {
             out.push(BadDates {
                 member_id: mid,
                 member_name: name,
                 created_at,
-                created_at_future,
+                created_at_wrong,
                 subscriptions,
                 debts,
                 debt_payments,
@@ -205,6 +214,9 @@ fn check_new_date(date: &str, today: &str) -> Result<(), String> {
     }
     if date > today {
         return Err("err_date_future".into());
+    }
+    if date < MIN_VALID_DATE {
+        return Err("err_date_too_old".into());
     }
     Ok(())
 }
@@ -223,7 +235,7 @@ fn fix_dates_inner(conn: &Connection, input: &DateFixInput) -> Result<(), String
             )
             .ok();
         let current = current.ok_or_else(|| "err_member_not_found".to_string())?;
-        if current.is_empty() || current.as_str() <= today.as_str() {
+        if !is_wrong_date(&current, &today) {
             return Err("err_date_not_wrong".into());
         }
         tx.execute(
@@ -246,7 +258,7 @@ fn fix_dates_inner(conn: &Connection, input: &DateFixInput) -> Result<(), String
             )
             .ok();
         let (old_paid, start, end) = row.ok_or_else(|| "err_subscription_not_found".to_string())?;
-        if old_paid.as_str() <= today.as_str() {
+        if !is_wrong_date(&old_paid, &today) {
             return Err("err_date_not_wrong".into());
         }
         // Shift the subscription period by the same number of days as the payment date.
@@ -281,7 +293,7 @@ fn fix_dates_inner(conn: &Connection, input: &DateFixInput) -> Result<(), String
             )
             .ok();
         let old = old.ok_or_else(|| "err_debt_not_found".to_string())?;
-        if old.as_str() <= today.as_str() {
+        if !is_wrong_date(&old, &today) {
             return Err("err_date_not_wrong".into());
         }
         tx.execute(
@@ -301,7 +313,7 @@ fn fix_dates_inner(conn: &Connection, input: &DateFixInput) -> Result<(), String
             )
             .ok();
         let old = old.ok_or_else(|| "err_debt_not_found".to_string())?;
-        if old.as_str() <= today.as_str() {
+        if !is_wrong_date(&old, &today) {
             return Err("err_date_not_wrong".into());
         }
         tx.execute(
@@ -366,7 +378,7 @@ mod tests {
         let all = bad_dates_for(&c, None).unwrap();
         assert_eq!(all.len(), 1);
         assert_eq!(all[0].member_id, 1);
-        assert!(all[0].created_at_future);
+        assert!(all[0].created_at_wrong);
         assert_eq!(all[0].subscriptions.len(), 1);
         assert_eq!(all[0].debts.len(), 1);
         assert_eq!(all[0].debt_payments.len(), 1);
@@ -423,5 +435,50 @@ mod tests {
             debt_payments: vec![],
         };
         assert_eq!(fix_dates_inner(&c, &future).unwrap_err(), "err_date_future");
+    }
+
+    #[test]
+    fn very_old_dates_are_fixed_once_and_new_dates_cannot_be_too_old() {
+        let c = setup();
+        c.execute_batch(
+            "INSERT INTO members (id, first_name, last_name, created_at) VALUES
+                (1, 'Old', 'Clock', '1960-05-01 10:00:00');
+             INSERT INTO subscriptions (id, member_id, start_date, months, end_date, plan_key, amount, created_at, paid_on)
+                VALUES (1, 1, '1960-05-01', 1, '1960-06-01', 'public', 2000000, '1960-05-01', '1960-05-01');",
+        )
+        .unwrap();
+        let all = bad_dates_for(&c, None).unwrap();
+        assert_eq!(all.len(), 1);
+        assert!(all[0].created_at_wrong);
+        assert_eq!(all[0].subscriptions.len(), 1);
+
+        let too_old = DateFixInput {
+            member_id: 1,
+            created_at: Some("1990-01-01".into()),
+            subscriptions: vec![],
+            debts: vec![],
+            debt_payments: vec![],
+        };
+        assert_eq!(fix_dates_inner(&c, &too_old).unwrap_err(), "err_date_too_old");
+
+        let fix = DateFixInput {
+            member_id: 1,
+            created_at: Some("2024-05-01".into()),
+            subscriptions: vec![IdDate { id: 1, date: "2024-05-02".into() }],
+            debts: vec![],
+            debt_payments: vec![],
+        };
+        fix_dates_inner(&c, &fix).unwrap();
+        assert!(bad_dates_for(&c, None).unwrap().is_empty());
+
+        // The date is no longer wrong, so it cannot be changed a second time.
+        let again = DateFixInput {
+            member_id: 1,
+            created_at: Some("2023-01-01".into()),
+            subscriptions: vec![],
+            debts: vec![],
+            debt_payments: vec![],
+        };
+        assert_eq!(fix_dates_inner(&c, &again).unwrap_err(), "err_date_not_wrong");
     }
 }

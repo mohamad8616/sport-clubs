@@ -70,6 +70,39 @@ pub struct CheckIn {
     pub time: String,
 }
 
+#[derive(Serialize)]
+pub struct AttendanceRow {
+    pub id: i64,
+    pub date: String,
+    pub time: String,
+}
+
+/// One payment made by a member: a subscription, a debt payment, other income or a product sale.
+#[derive(Serialize)]
+pub struct MemberPaymentRow {
+    pub id: i64,
+    /// "subscription" | "debt" | "service" | "product".
+    pub kind: String,
+    pub date: String,
+    pub title: String,
+    pub plan_key: Option<String>,
+    pub months: Option<i64>,
+    pub start_date: Option<String>,
+    pub end_date: Option<String>,
+    pub amount: i64,
+    pub voided: bool,
+    pub created_by: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct MemberHistory {
+    pub attendance: Vec<AttendanceRow>,
+    pub payments: Vec<MemberPaymentRow>,
+    /// Sum of payments that are not voided.
+    pub total_paid: i64,
+    pub total_attendance: i64,
+}
+
 fn err<E: ToString>(e: E) -> String {
     e.to_string()
 }
@@ -371,6 +404,196 @@ pub fn list_today_check_ins(state: State<AppState>) -> Result<Vec<CheckIn>, Stri
     list.map_err(err)
 }
 
+/// Full record of one member: every check-in and every payment (subscriptions, debt payments,
+/// other income and product sales), newest first. Voided rows are kept for the record.
+fn member_history_inner(conn: &Connection, member_id: i64) -> Result<MemberHistory, String> {
+    let exists: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM members WHERE id = ?1",
+            params![member_id],
+            |r| r.get(0),
+        )
+        .map_err(err)?;
+    if exists == 0 {
+        return Err("err_member_not_found".into());
+    }
+
+    let attendance: Vec<AttendanceRow> = {
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, date(checked_in_at), time(checked_in_at)
+                 FROM attendance WHERE member_id = ?1
+                 ORDER BY checked_in_at DESC, id DESC",
+            )
+            .map_err(err)?;
+        let rows = stmt
+            .query_map(params![member_id], |r| {
+                Ok(AttendanceRow {
+                    id: r.get(0)?,
+                    date: r.get(1)?,
+                    time: r.get(2)?,
+                })
+            })
+            .map_err(err)?;
+        rows.collect::<rusqlite::Result<Vec<_>>>().map_err(err)?
+    };
+
+    let mut payments: Vec<MemberPaymentRow> = Vec::new();
+
+    {
+        let mut stmt = conn
+            .prepare(
+                "SELECT s.id,
+                        COALESCE(NULLIF(s.paid_on, ''), substr(COALESCE(s.created_at, ''), 1, 10), s.start_date),
+                        s.plan_key, s.months, s.start_date, s.end_date, s.amount, s.voided_at, u.username
+                 FROM subscriptions s LEFT JOIN users u ON u.id = s.created_by
+                 WHERE s.member_id = ?1",
+            )
+            .map_err(err)?;
+        let rows = stmt
+            .query_map(params![member_id], |r| {
+                Ok(MemberPaymentRow {
+                    id: r.get(0)?,
+                    kind: "subscription".into(),
+                    date: r.get(1)?,
+                    title: String::new(),
+                    plan_key: Some(r.get(2)?),
+                    months: Some(r.get(3)?),
+                    start_date: Some(r.get(4)?),
+                    end_date: Some(r.get(5)?),
+                    amount: r.get(6)?,
+                    voided: r.get::<_, Option<String>>(7)?.is_some(),
+                    created_by: r.get(8)?,
+                })
+            })
+            .map_err(err)?;
+        for row in rows {
+            payments.push(row.map_err(err)?);
+        }
+    }
+
+    {
+        let mut stmt = conn
+            .prepare(
+                "SELECT p.id, p.paid_on, d.title, p.amount,
+                        CASE WHEN p.voided_at IS NOT NULL OR d.voided_at IS NOT NULL THEN 1 ELSE 0 END,
+                        u.username
+                 FROM debt_payments p
+                 JOIN debts d ON d.id = p.debt_id
+                 LEFT JOIN users u ON u.id = p.created_by
+                 WHERE p.member_id = ?1",
+            )
+            .map_err(err)?;
+        let rows = stmt
+            .query_map(params![member_id], |r| {
+                Ok(MemberPaymentRow {
+                    id: r.get(0)?,
+                    kind: "debt".into(),
+                    date: r.get(1)?,
+                    title: r.get(2)?,
+                    plan_key: None,
+                    months: None,
+                    start_date: None,
+                    end_date: None,
+                    amount: r.get(3)?,
+                    voided: r.get::<_, i64>(4)? == 1,
+                    created_by: r.get(5)?,
+                })
+            })
+            .map_err(err)?;
+        for row in rows {
+            payments.push(row.map_err(err)?);
+        }
+    }
+
+    {
+        let mut stmt = conn
+            .prepare(
+                "SELECT i.id, i.income_on, i.title, i.amount, u.username
+                 FROM income i LEFT JOIN users u ON u.id = i.created_by
+                 WHERE i.member_id = ?1",
+            )
+            .map_err(err)?;
+        let rows = stmt
+            .query_map(params![member_id], |r| {
+                Ok(MemberPaymentRow {
+                    id: r.get(0)?,
+                    kind: "service".into(),
+                    date: r.get(1)?,
+                    title: r.get(2)?,
+                    plan_key: None,
+                    months: None,
+                    start_date: None,
+                    end_date: None,
+                    amount: r.get(3)?,
+                    voided: false,
+                    created_by: r.get(4)?,
+                })
+            })
+            .map_err(err)?;
+        for row in rows {
+            payments.push(row.map_err(err)?);
+        }
+    }
+
+    {
+        let mut stmt = conn
+            .prepare(
+                "SELECT ps.id, ps.sold_on,
+                        COALESCE((SELECT GROUP_CONCAT(psi.product_name || ' ×' || psi.quantity, '، ')
+                                  FROM product_sale_items psi WHERE psi.sale_id = ps.id), ''),
+                        ps.total, ps.voided_at, u.username
+                 FROM product_sales ps LEFT JOIN users u ON u.id = ps.created_by
+                 WHERE ps.member_id = ?1",
+            )
+            .map_err(err)?;
+        let rows = stmt
+            .query_map(params![member_id], |r| {
+                Ok(MemberPaymentRow {
+                    id: r.get(0)?,
+                    kind: "product".into(),
+                    date: r.get(1)?,
+                    title: r.get(2)?,
+                    plan_key: None,
+                    months: None,
+                    start_date: None,
+                    end_date: None,
+                    amount: r.get(3)?,
+                    voided: r.get::<_, Option<String>>(4)?.is_some(),
+                    created_by: r.get(5)?,
+                })
+            })
+            .map_err(err)?;
+        for row in rows {
+            payments.push(row.map_err(err)?);
+        }
+    }
+
+    payments.sort_by(|a, b| {
+        b.date
+            .cmp(&a.date)
+            .then_with(|| a.kind.cmp(&b.kind))
+            .then_with(|| b.id.cmp(&a.id))
+    });
+    let total_paid: i64 = payments.iter().filter(|p| !p.voided).map(|p| p.amount).sum();
+    let total_attendance = attendance.len() as i64;
+
+    Ok(MemberHistory {
+        attendance,
+        payments,
+        total_paid,
+        total_attendance,
+    })
+}
+
+/// Full attendance and payment record of one member, for the member profile and printing.
+#[tauri::command]
+pub fn member_history(member_id: i64, state: State<AppState>) -> Result<MemberHistory, String> {
+    require_user(&state)?;
+    let conn = state.db.lock().map_err(err)?;
+    member_history_inner(&conn, member_id)
+}
+
 /// Summary for the Dashboard: counts, expiring memberships (for follow-up calls), and today's totals.
 #[tauri::command]
 pub fn dashboard_summary(days: Option<i64>, state: State<AppState>) -> Result<DashboardSummary, String> {
@@ -555,5 +778,48 @@ mod tests {
         let found = list_members_inner(&c, "unp").unwrap();
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].payment_status, "unpaid");
+    }
+
+    #[test]
+    fn member_history_collects_attendance_and_every_payment() {
+        let c = Connection::open_in_memory().unwrap();
+        crate::db::init(&c).unwrap();
+        c.execute_batch(
+            "INSERT INTO members (id, first_name, last_name, is_guest) VALUES (1, 'Ali', 'R', 0);
+             INSERT INTO users (id, username, password_hash, role) VALUES (1, 'boss', 'x', 'owner');
+             INSERT INTO attendance (member_id, checked_in_at) VALUES
+                (1, '2026-05-01 18:00:00'), (1, '2026-05-02 19:30:00');
+             INSERT INTO subscriptions (member_id, start_date, months, end_date, plan_key, amount, created_at, created_by, paid_on, voided_at)
+                VALUES (1, '2026-05-01', 1, '2026-06-01', 'public', 2000000, '2026-05-01', 1, '2026-05-01', NULL),
+                       (1, '2026-06-01', 1, '2026-07-01', 'public', 2000000, '2026-06-01', 1, '2026-06-01', '2026-06-02');
+             INSERT INTO debts (id, member_id, title, amount, incurred_on) VALUES (1, 1, 'Old debt', 500000, '2026-05-03');
+             INSERT INTO debt_payments (id, debt_id, member_id, paid_on, amount, created_by, voided_at)
+                VALUES (1, 1, 1, '2026-05-03', 200000, 1, NULL), (2, 1, 1, '2026-05-04', 100000, 1, '2026-05-05');
+             INSERT INTO income (id, income_on, title, member_id, quantity, amount, created_by)
+                VALUES (1, '2026-05-06', 'Towel', 1, 1, 150000, 1);
+             INSERT INTO products (id, name, sale_price, stock_qty, stock_value) VALUES (1, 'Water', 50000, 10, 20000);
+             INSERT INTO product_sales (id, sold_on, member_id, total, created_by) VALUES (1, '2026-05-07', 1, 100000, 1);
+             INSERT INTO product_sale_items (sale_id, product_id, product_name, quantity, unit_price, line_total)
+                VALUES (1, 1, 'Water', 2, 50000, 100000);",
+        )
+        .unwrap();
+
+        let h = member_history_inner(&c, 1).unwrap();
+        assert_eq!(h.total_attendance, 2);
+        assert_eq!(h.attendance[0].date, "2026-05-02");
+        assert_eq!(h.attendance[0].time, "19:30:00");
+        assert_eq!(h.payments.len(), 6);
+        let kinds: Vec<&str> = h.payments.iter().map(|p| p.kind.as_str()).collect();
+        assert_eq!(kinds.iter().filter(|k| **k == "subscription").count(), 2);
+        assert_eq!(kinds.iter().filter(|k| **k == "debt").count(), 2);
+        assert!(kinds.contains(&"service"));
+        assert!(kinds.contains(&"product"));
+        // Voided subscription and voided debt payment are kept but not counted in the total.
+        assert_eq!(h.total_paid, 2_000_000 + 200_000 + 150_000 + 100_000);
+        let product = h.payments.iter().find(|p| p.kind == "product").unwrap();
+        assert_eq!(product.title, "Water ×2");
+        assert_eq!(h.payments[0].date, "2026-06-01");
+        assert!(h.payments.windows(2).all(|w| w[0].date >= w[1].date));
+        assert_eq!(member_history_inner(&c, 999).err().unwrap(), "err_member_not_found");
     }
 }

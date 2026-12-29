@@ -70,6 +70,7 @@ fn main() {
             members::check_in,
             members::check_in_many,
             members::list_today_check_ins,
+            members::member_history,
             users::list_staff,
             users::create_receptionist,
             users::remove_receptionist,

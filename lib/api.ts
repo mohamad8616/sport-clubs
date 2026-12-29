@@ -233,12 +233,12 @@ export interface BadDebtPayment {
   amount: number;
 }
 
-/** A member with dates in the future (saved while the system clock was wrong). */
+/** A member with wrong dates (in the future or before the year 2000, saved while the clock was wrong). */
 export interface BadDates {
   member_id: number;
   member_name: string;
   created_at: string;
-  created_at_future: boolean;
+  created_at_wrong: boolean;
   subscriptions: BadSubscription[];
   debts: BadDebt[];
   debt_payments: BadDebtPayment[];
@@ -250,6 +250,34 @@ export interface DateFixInput {
   subscriptions: { id: number; date: string }[];
   debts: { id: number; date: string }[];
   debt_payments: { id: number; date: string }[];
+}
+
+export interface AttendanceRow {
+  id: number;
+  date: string;
+  time: string;
+}
+
+export interface MemberPaymentRow {
+  id: number;
+  /** "subscription" | "debt" | "service" | "product". */
+  kind: "subscription" | "debt" | "service" | "product";
+  date: string;
+  title: string;
+  plan_key: string | null;
+  months: number | null;
+  start_date: string | null;
+  end_date: string | null;
+  amount: number;
+  voided: boolean;
+  created_by: string | null;
+}
+
+export interface MemberHistory {
+  attendance: AttendanceRow[];
+  payments: MemberPaymentRow[];
+  total_paid: number;
+  total_attendance: number;
 }
 
 export interface ReportTotals {
@@ -656,6 +684,8 @@ export const api = {
   /** Checks in several members at once; returns the number of new check-ins. */
   checkInMany: (memberIds: number[]) => invoke<number>("check_in_many", { memberIds }),
   listTodayCheckIns: () => invoke<CheckIn[]>("list_today_check_ins"),
+  memberHistory: (memberId: number) =>
+    invoke<MemberHistory>("member_history", { memberId }),
 
   listStaff: () => invoke<StaffUser[]>("list_staff"),
   createReceptionist: (username: string, password: string) =>
@@ -671,13 +701,21 @@ export const api = {
    * When `endDate` is given, the subscription ends on that date instead of `months` months later
    * (the price is the plan price times the number of months the period covers).
    */
-  addSubscription: (memberId: number, months: number, planKey: string, paidOn?: string, endDate?: string) =>
+  addSubscription: (
+    memberId: number,
+    months: number,
+    planKey: string,
+    paidOn?: string,
+    endDate?: string,
+    amount?: number,
+  ) =>
     invoke<string>("add_subscription", {
       memberId,
       months,
       planKey,
       paidOn: paidOn ?? null,
       endDate: endDate ?? null,
+      amount: amount ?? null,
     }),
   listMemberSubscriptions: (memberId: number) =>
     invoke<SubscriptionRow[]>("list_member_subscriptions", { memberId }),

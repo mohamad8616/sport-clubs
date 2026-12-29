@@ -176,6 +176,10 @@ fn dispatch(cmd: &str, args: &Value, state: &AppState) -> Result<Value, String> 
             s,
         )?),
         "list_today_check_ins" => out(members::list_today_check_ins(s)?),
+        "member_history" => out(members::member_history(
+            arg(args, &["memberId", "member_id"])?,
+            s,
+        )?),
         "bad_dates_overview" => out(datefix::bad_dates_overview(s)?),
         "member_bad_dates" => out(datefix::member_bad_dates(
             arg(args, &["memberId", "member_id"])?,
@@ -209,6 +213,7 @@ fn dispatch(cmd: &str, args: &Value, state: &AppState) -> Result<Value, String> 
             arg(args, &["planKey", "plan_key"])?,
             arg_opt(args, &["paidOn", "paid_on"])?,
             arg_opt(args, &["endDate", "end_date"])?,
+            arg_opt(args, &["amount"])?,
             s,
         )?),
         "list_member_subscriptions" => out(billing::list_member_subscriptions(

@@ -13,6 +13,7 @@ import { num } from "@/lib/time";
 import { MoneyInput, useAction, useErrorText, useSaveShortcut } from "./common";
 import { JalaliDatePicker } from "./JalaliDatePicker";
 import { Select } from "./Select";
+import { AmountToggleButton, HIDDEN_NUMBER } from "./AmountToggle";
 import { useToast } from "./Toast";
 
 /**
@@ -24,11 +25,13 @@ export function DebtForm({
   members,
   memberId,
   plans,
+  hidden = false,
   onSaved,
 }: {
   members?: Member[];
   memberId?: number;
   plans: Plan[];
+  hidden?: boolean;
   onSaved: () => void;
 }) {
   const { t, lang } = useI18n();
@@ -36,6 +39,7 @@ export function DebtForm({
   const toast = useToast();
   const today = toIso(new Date());
   const [picked, setPicked] = useState("");
+  const [memberSearch, setMemberSearch] = useState("");
   const [title, setTitle] = useState("");
   const [source, setSource] = useState(""); // "" = custom amount, otherwise a plan key
   const [months, setMonths] = useState(1);
@@ -45,7 +49,25 @@ export function DebtForm({
 
   const plan = plans.find((p) => p.key === source);
   const total = plan ? plan.price_toman * months : parseMoneyInput(amount);
+  const shown = (text: string) => (hidden ? HIDDEN_NUMBER : text);
   const targetId = members ? (picked === "" ? null : Number(picked)) : memberId ?? null;
+
+  // Filter the member list by name or phone; the picked member stays in the list.
+  const norm = (s: string) =>
+    s.trim().toLowerCase().replace(/ي/g, "ی").replace(/ك/g, "ک").replace(/ى/g, "ی");
+  const needle = norm(memberSearch);
+  const matchedMembers = members
+    ? needle === ""
+      ? members
+      : members.filter((m) =>
+          norm(`${fullName(m.first_name, m.last_name)} ${m.phone ?? ""}`).includes(needle),
+        )
+    : [];
+  const pickedMember = members?.find((m) => String(m.id) === picked);
+  const memberOptions =
+    pickedMember && !matchedMembers.includes(pickedMember)
+      ? [pickedMember, ...matchedMembers]
+      : matchedMembers;
 
   async function submit(e?: FormEvent) {
     e?.preventDefault();
@@ -100,6 +122,14 @@ export function DebtForm({
         {members && (
           <div className="field">
             <label htmlFor="debt-member">{t("debt_member")}</label>
+            <input
+              id="debt-member-search"
+              className="input"
+              placeholder={t("debt_member_search")}
+              aria-label={t("debt_member_search")}
+              value={memberSearch}
+              onChange={(e) => setMemberSearch(e.target.value)}
+            />
             <Select
               id="debt-member"
               value={picked}
@@ -107,12 +137,15 @@ export function DebtForm({
               onChange={setPicked}
               options={[
                 { value: "", label: t("debt_pick_member") },
-                ...members.map((m) => ({
+                ...memberOptions.map((m) => ({
                   value: String(m.id),
-                  label: `${fullName(m.first_name, m.last_name)}${m.debt_total > 0 ? ` · ${t("debt_badge", { amount: formatToman(m.debt_total, lang) })}` : ""}`,
+                  label: `${fullName(m.first_name, m.last_name)}${m.debt_total > 0 ? ` · ${t("debt_badge", { amount: shown(formatToman(m.debt_total, lang)) })}` : ""}`,
                 })),
               ]}
             />
+            {needle !== "" && memberOptions.length === 0 && (
+              <span className="muted small">{t("no_members_filtered")}</span>
+            )}
           </div>
         )}
 
@@ -141,7 +174,9 @@ export function DebtForm({
               { value: "", label: t("debt_custom_amount") },
               ...plans.map((p) => ({
                 value: p.key,
-                label: `${planLabel(t, p)} · ${formatToman(p.price_toman, lang)}`,
+                label: hidden
+                  ? planLabel(t, p)
+                  : `${planLabel(t, p)} · ${formatToman(p.price_toman, lang)}`,
               })),
             ]}
           />
@@ -175,10 +210,10 @@ export function DebtForm({
           <div className="duration-chip">
             {plan
               ? total > 0
-                ? formatToman(total, lang)
+                ? shown(formatToman(total, lang))
                 : t("price_not_set")
               : total > 0
-                ? formatToman(total, lang)
+                ? shown(formatToman(total, lang))
                 : "—"}
           </div>
         </div>
@@ -199,12 +234,14 @@ export function DebtItem({
   manager,
   showMember,
   plans,
+  hidden = false,
   onChanged,
 }: {
   debt: DebtRow;
   manager: boolean;
   showMember: boolean;
   plans: Plan[];
+  hidden?: boolean;
   onChanged: () => void;
 }) {
   const { t, lang } = useI18n();
@@ -219,6 +256,7 @@ export function DebtItem({
   const [busy, setBusy] = useState(false);
 
   const open = !debt.voided && !debt.settled;
+  const shown = (text: string) => (hidden ? HIDDEN_NUMBER : text);
 
   function openPay() {
     setPayAmount(formatMoneyInput(String(debt.remaining)));
@@ -296,16 +334,16 @@ export function DebtItem({
 
       <div className="debt-amounts small">
         <span>
-          {t("debt_total_amount")}: <strong className="num">{formatToman(debt.amount, lang)}</strong>
+          {t("debt_total_amount")}: <strong className="num">{shown(formatToman(debt.amount, lang))}</strong>
         </span>
         {debt.paid > 0 && (
           <span>
-            {t("debt_paid_amount")}: <span className="num">{formatToman(debt.paid, lang)}</span>
+            {t("debt_paid_amount")}: <span className="num">{shown(formatToman(debt.paid, lang))}</span>
           </span>
         )}
         {open && (
           <span className="debt-remaining">
-            {t("debt_remaining_amount")}: <span className="num">{formatToman(debt.remaining, lang)}</span>
+            {t("debt_remaining_amount")}: <span className="num">{shown(formatToman(debt.remaining, lang))}</span>
           </span>
         )}
       </div>
@@ -336,7 +374,7 @@ export function DebtItem({
           {debt.payments.map((p) => (
             <li key={p.id} className={`debt-payment-row ${p.voided ? "struck" : ""}`}>
               <span>
-                {formatDate(p.paid_on, lang)} · <span className="num">{formatToman(p.amount, lang)}</span>
+                {formatDate(p.paid_on, lang)} · <span className="num">{shown(formatToman(p.amount, lang))}</span>
                 {p.created_by ? <span className="muted"> · {t("debt_received_by", { name: p.created_by })}</span> : null}
                 {p.voided && (
                   <>
@@ -439,6 +477,8 @@ export function AccountingDebts({
   const confirm = useConfirm();
   const [members, setMembers] = useState<Member[]>([]);
   const [plans, setPlans] = useState<Plan[]>([]);
+  const [hidden, setHidden] = useState(false);
+  const shown = (text: string) => (hidden ? HIDDEN_NUMBER : text);
 
   useEffect(() => {
     api.listMembers("").then(setMembers).catch(() => {});
@@ -459,15 +499,18 @@ export function AccountingDebts({
     <section className="section">
       <div className="row">
         <h2 className="subtitle">{t("debts_title")}</h2>
-        {overview && (
-          <div className="inline-form">
-            <span className="duration-chip">{t("debt_outstanding_total")}: {formatToman(overview.outstanding_total, lang)}</span>
-          </div>
-        )}
+        <div className="inline-form">
+          {overview && (
+            <span className="duration-chip">
+              {t("debt_outstanding_total")}: {shown(formatToman(overview.outstanding_total, lang))}
+            </span>
+          )}
+          <AmountToggleButton hidden={hidden} onToggle={() => setHidden((v) => !v)} />
+        </div>
       </div>
       <p className="muted small">{t("debts_note")}</p>
 
-      <DebtForm members={members} plans={plans} onSaved={onChanged} />
+      <DebtForm members={members} plans={plans} hidden={hidden} onSaved={onChanged} />
 
       {!overview ? (
         <p className="muted">{t("loading")}</p>
@@ -478,7 +521,7 @@ export function AccountingDebts({
           ) : (
             <div className="stack">
               {overview.debts.map((d) => (
-                <DebtItem key={d.id} debt={d} manager showMember plans={plans} onChanged={onChanged} />
+                <DebtItem key={d.id} debt={d} manager showMember plans={plans} hidden={hidden} onChanged={onChanged} />
               ))}
             </div>
           )}
@@ -493,7 +536,7 @@ export function AccountingDebts({
                   <li key={p.id} className="debt-payment-row">
                     <span>
                       <strong>{formatDate(p.paid_on, lang)}</strong> · {p.member_name} · {titleOf(p.debt_id)} ·{" "}
-                      <span className="num">{formatToman(p.amount, lang)}</span>
+                      <span className="num">{shown(formatToman(p.amount, lang))}</span>
                       {p.created_by ? <span className="muted"> · {t("debt_received_by", { name: p.created_by })}</span> : null}
                     </span>
                     <button type="button" className="btn btn-small btn-danger" onClick={() => voidPayment(p)}>
@@ -506,7 +549,7 @@ export function AccountingDebts({
             {overview.collected.length > 0 && (
               <div className="muted small">
                 {t("debt_collected_summary", {
-                  amount: formatToman(overview.collected_total, lang),
+                  amount: shown(formatToman(overview.collected_total, lang)),
                   n: num(overview.collected_count, lang),
                 })}
               </div>

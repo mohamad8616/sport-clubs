@@ -647,5 +647,10 @@
   "default_plan": "طرح پیش‌فرض اشتراک",
   "no_default_plan": "بدون طرح پیش‌فرض",
   "class_default_plan_note": "اختیاری. هنگام پرداخت اعضای این کلاس، این طرح به‌طور پیش‌فرض انتخاب می‌شود.",
-  "class_default_plan_hint": "طرح پیش‌فرض کلاس این عضو انتخاب شد."
+  "class_default_plan_hint": "طرح پیش‌فرض کلاس این عضو انتخاب شد.",
+  "amounts_hide": "مخفی کردن اعداد",
+  "amounts_show": "نمایش اعداد",
+  "amounts_toggle_hint": "اعداد مالی این بخش را مخفی یا نمایش بده.",
+  "summary_section": "خلاصه",
+  "debt_member_search": "جستجوی عضو با نام یا شماره تلفن"
 }

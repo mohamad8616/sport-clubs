@@ -647,5 +647,10 @@
   "default_plan": "Default subscription plan",
   "no_default_plan": "No default plan",
   "class_default_plan_note": "Optional. When a member of this class pays, this plan is selected by default.",
-  "class_default_plan_hint": "Plan of the member's class default."
+  "class_default_plan_hint": "Plan of the member's class default.",
+  "amounts_hide": "Hide numbers",
+  "amounts_show": "Show numbers",
+  "amounts_toggle_hint": "Hide or show the money amounts in this section.",
+  "summary_section": "Summary",
+  "debt_member_search": "Search member by name or phone"
 }

@@ -15,6 +15,7 @@ import { useToast } from "./Toast";
 import { OtherIncome } from "./OtherIncome";
 import { AccountingDebts } from "./Debts";
 import { Select } from "./Select";
+import { AmountToggleButton, HIDDEN_NUMBER } from "./AmountToggle";
 
 const CATEGORIES = ["rent", "salary", "equipment", "utilities", "other"];
 
@@ -33,6 +34,11 @@ export function Finance() {
   const [error, setError] = useState("");
   const [version, setVersion] = useState(0);
   const [exporting, setExporting] = useState(false);
+  const [hideSummary, setHideSummary] = useState(false);
+  const [hideByPlan, setHideByPlan] = useState(false);
+  const [hideByCategory, setHideByCategory] = useState(false);
+  const [hideProducts, setHideProducts] = useState(false);
+  const [hideExpenses, setHideExpenses] = useState(false);
   const toast = useToast();
 
   async function exportReport() {
@@ -110,6 +116,7 @@ export function Finance() {
   }
 
   const monthName = (m: number) => (lang === "fa" ? FA_MONTHS[m - 1] : t(`jmonth_${m}`));
+  const shown = (hide: boolean, text: string) => (hide ? HIDDEN_NUMBER : text);
 
   return (
     <section className="section">
@@ -143,36 +150,40 @@ export function Finance() {
 
       {report && (
         <>
+          <div className="block-head">
+            <h2 className="subtitle">{t("summary_section")}</h2>
+            <AmountToggleButton hidden={hideSummary} onToggle={() => setHideSummary((v) => !v)} />
+          </div>
           <div className="stat-grid">
             <div className="stat">
               <span className="stat-label">{t("income")}</span>
-              <span className="stat-value">{formatToman(report.income_total, lang)}</span>
+              <span className="stat-value">{shown(hideSummary, formatToman(report.income_total, lang))}</span>
               <span className="muted small">
                 {t("sales_count", { n: num(report.sales_count, lang) })}
                 {report.debt_collected_total > 0 && (
-                  <> · {t("debt_collected_inline", { amount: formatToman(report.debt_collected_total, lang) })}</>
+                  <> · {t("debt_collected_inline", { amount: shown(hideSummary, formatToman(report.debt_collected_total, lang)) })}</>
                 )}
               </span>
             </div>
             <div className="stat">
               <span className="stat-label">{t("report_revenue")}</span>
-              <span className="stat-value">{formatToman(report.product_sales_total, lang)}</span>
+              <span className="stat-value">{shown(hideSummary, formatToman(report.product_sales_total, lang))}</span>
               <span className="muted small">
-                {t("report_cogs")}: {formatToman(report.product_cogs_total, lang)} ·{" "}
-                {t("report_gross_profit")}: {formatToman(report.product_profit_total, lang)}
+                {t("report_cogs")}: {shown(hideSummary, formatToman(report.product_cogs_total, lang))} ·{" "}
+                {t("report_gross_profit")}: {shown(hideSummary, formatToman(report.product_profit_total, lang))}
               </span>
             </div>
             <div className="stat">
               <span className="stat-label">{t("expenses")}</span>
-              <span className="stat-value">{formatToman(report.expense_total, lang)}</span>
+              <span className="stat-value">{shown(hideSummary, formatToman(report.expense_total, lang))}</span>
             </div>
             <div className={`stat ${report.net >= 0 ? "stat-good" : "stat-bad"}`}>
               <span className="stat-label">{t("net_profit")}</span>
-              <span className="stat-value">{formatToman(report.net, lang)}</span>
+              <span className="stat-value">{shown(hideSummary, formatToman(report.net, lang))}</span>
             </div>
             <div className={`stat ${(overview?.outstanding_total ?? 0) > 0 ? "stat-bad" : ""}`}>
               <span className="stat-label">{t("debt_outstanding")}</span>
-              <span className="stat-value">{formatToman(overview?.outstanding_total ?? 0, lang)}</span>
+              <span className="stat-value">{shown(hideSummary, formatToman(overview?.outstanding_total ?? 0, lang))}</span>
               {overview && (
                 <span className="muted small">
                   {t("debt_outstanding_sub", {
@@ -186,7 +197,10 @@ export function Finance() {
 
           <div className="grid-2">
             <div className="panel">
-              <h2 className="subtitle">{t("income_by_plan")}</h2>
+              <div className="block-head">
+                <h2 className="subtitle">{t("income_by_plan")}</h2>
+                <AmountToggleButton hidden={hideByPlan} onToggle={() => setHideByPlan((v) => !v)} />
+              </div>
               {report.income_by_plan.length === 0 ? (
                 <p className="muted">{t("no_income")}</p>
               ) : (
@@ -196,7 +210,7 @@ export function Finance() {
                       <tr key={p.plan_key}>
                         <td>{planLabelByKey(t, p.plan_key, plans)}</td>
                         <td className="muted small">{t("sales_count", { n: num(p.count, lang) })}</td>
-                        <td className="num">{formatToman(p.amount, lang)}</td>
+                        <td className="num">{shown(hideByPlan, formatToman(p.amount, lang))}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -205,7 +219,10 @@ export function Finance() {
             </div>
 
             <div className="panel">
-              <h2 className="subtitle">{t("expense_by_category")}</h2>
+              <div className="block-head">
+                <h2 className="subtitle">{t("expense_by_category")}</h2>
+                <AmountToggleButton hidden={hideByCategory} onToggle={() => setHideByCategory((v) => !v)} />
+              </div>
               {report.expense_by_category.length === 0 ? (
                 <p className="muted">{t("no_expenses")}</p>
               ) : (
@@ -215,7 +232,7 @@ export function Finance() {
                       <tr key={c.category}>
                         <td>{t(`cat_${c.category}`)}</td>
                         <td className="muted small">{t("sales_count", { n: num(c.count, lang) })}</td>
-                        <td className="num">{formatToman(c.amount, lang)}</td>
+                        <td className="num">{shown(hideByCategory, formatToman(c.amount, lang))}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -225,7 +242,10 @@ export function Finance() {
           </div>
 
           <div className="panel">
-            <h2 className="subtitle">{t("finance_product_panel")}</h2>
+            <div className="block-head">
+              <h2 className="subtitle">{t("finance_product_panel")}</h2>
+              <AmountToggleButton hidden={hideProducts} onToggle={() => setHideProducts((v) => !v)} />
+            </div>
             <p className="muted small">{t("finance_product_note")}</p>
             <table className="table">
               <tbody>
@@ -234,12 +254,12 @@ export function Finance() {
                   <td className="muted small">
                     {t("sales_count", { n: num(report.product_sales_count, lang) })}
                   </td>
-                  <td className="num">{formatToman(report.product_sales_total, lang)}</td>
+                  <td className="num">{shown(hideProducts, formatToman(report.product_sales_total, lang))}</td>
                 </tr>
                 <tr>
                   <td>{t("report_cogs")}</td>
                   <td />
-                  <td className="num">{formatToman(report.product_cogs_total, lang)}</td>
+                  <td className="num">{shown(hideProducts, formatToman(report.product_cogs_total, lang))}</td>
                 </tr>
                 <tr>
                   <td>
@@ -247,7 +267,7 @@ export function Finance() {
                   </td>
                   <td />
                   <td className="num">
-                    <strong>{formatToman(report.product_profit_total, lang)}</strong>
+                    <strong>{shown(hideProducts, formatToman(report.product_profit_total, lang))}</strong>
                   </td>
                 </tr>
               </tbody>
@@ -275,7 +295,10 @@ export function Finance() {
         onSaved={() => setVersion((v) => v + 1)}
       />
 
-      <h2 className="subtitle">{t("expenses")}</h2>
+      <div className="block-head">
+        <h2 className="subtitle">{t("expenses")}</h2>
+        <AmountToggleButton hidden={hideExpenses} onToggle={() => setHideExpenses((v) => !v)} />
+      </div>
       {expenses.length === 0 ? (
         <p className="muted">{t("no_expenses")}</p>
       ) : (
@@ -289,7 +312,7 @@ export function Finance() {
                 </div>
               </div>
               <div className="actions">
-                <span className="num">{formatToman(e.amount, lang)}</span>
+                <span className="num">{shown(hideExpenses, formatToman(e.amount, lang))}</span>
                 <button type="button" className="btn btn-small btn-danger" onClick={() => removeExpense(e)}>
                   {t("delete")}
                 </button>

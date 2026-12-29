@@ -10,6 +10,7 @@ import { toIso } from "@/lib/period";
 import { num } from "@/lib/time";
 import { MoneyInput, useAction, useErrorText, useSaveShortcut } from "./common";
 import { Select } from "./Select";
+import { AmountToggleButton, HIDDEN_NUMBER } from "./AmountToggle";
 
 /** Accounting: income that is not a subscription (private classes, tips, other services). */
 export function OtherIncome({
@@ -43,6 +44,8 @@ export function OtherIncome({
     return now >= from && now <= to ? now : from;
   });
   const [busy, setBusy] = useState(false);
+  const [hidden, setHidden] = useState(false);
+  const shown = (text: string) => (hidden ? HIDDEN_NUMBER : text);
 
   useEffect(() => {
     api
@@ -113,7 +116,10 @@ export function OtherIncome({
 
   return (
     <section className="section">
-      <h2 className="subtitle">{t("income_section")}</h2>
+      <div className="block-head">
+        <h2 className="subtitle">{t("income_section")}</h2>
+        <AmountToggleButton hidden={hidden} onToggle={() => setHidden((v) => !v)} />
+      </div>
       <p className="muted small">{t("income_note")}</p>
 
       <form className="panel" onSubmit={submit}>
@@ -131,7 +137,10 @@ export function OtherIncome({
                 { value: "", label: t("income_custom") },
                 ...services
                   .filter((x) => x.active)
-                  .map((x) => ({ value: String(x.id), label: `${x.name} · ${formatToman(x.price_toman, lang)}` })),
+                  .map((x) => ({
+                    value: String(x.id),
+                    label: hidden ? x.name : `${x.name} · ${formatToman(x.price_toman, lang)}`,
+                  })),
               ]}
             />
           </div>
@@ -200,7 +209,7 @@ export function OtherIncome({
         </div>
 
         <div className="duration-chip">
-          {t("income_total")}: {total > 0 ? formatToman(total, lang) : "—"}
+          {t("income_total")}: {total > 0 ? shown(formatToman(total, lang)) : "—"}
         </div>
 
         {error && <p className="error">{error}</p>}
@@ -217,14 +226,16 @@ export function OtherIncome({
       ) : (
         <>
           <div className="panel">
-            <h3 className="block-title">{t("income_breakdown")}</h3>
+            <div className="block-head">
+              <h3 className="block-title">{t("income_breakdown")}</h3>
+            </div>
             <table className="table">
               <tbody>
                 {byService.map((s) => (
                   <tr key={s.title}>
                     <td>{s.title}</td>
                     <td className="muted small">{t("sales_count", { n: num(s.count, lang) })}</td>
-                    <td className="num">{formatToman(s.amount, lang)}</td>
+                    <td className="num">{shown(formatToman(s.amount, lang))}</td>
                   </tr>
                 ))}
                 <tr>
@@ -233,7 +244,7 @@ export function OtherIncome({
                   </td>
                   <td />
                   <td className="num">
-                    <strong>{formatToman(sum, lang)}</strong>
+                    <strong>{shown(formatToman(sum, lang))}</strong>
                   </td>
                 </tr>
               </tbody>
@@ -252,7 +263,7 @@ export function OtherIncome({
                   </div>
                 </div>
                 <div className="actions">
-                  <span className="num">{formatToman(r.amount, lang)}</span>
+                  <span className="num">{shown(formatToman(r.amount, lang))}</span>
                   <button type="button" className="btn btn-small btn-danger" onClick={() => remove(r)}>
                     {t("delete")}
                   </button>

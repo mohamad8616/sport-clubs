@@ -1,4 +1,4 @@
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
@@ -241,12 +241,18 @@ pub fn create_class(input: ClassInput, state: State<AppState>) -> Result<i64, St
     Ok(id)
 }
 
-#[tauri::command]
-pub fn update_class(id: i64, input: ClassInput, state: State<AppState>) -> Result<(), String> {
-    require_manager(&state)?;
-    let mut conn = state.db.lock().map_err(err)?;
-    let (name, days, start, duration, default_plan_key) = clean_class(&input, &conn)?;
+fn update_class_inner(conn: &mut Connection, id: i64, input: &ClassInput) -> Result<(), String> {
+    let (name, days, start, duration, default_plan_key) = clean_class(input, conn)?;
     let tx = conn.transaction().map_err(err)?;
+    let old_key: Option<String> = tx
+        .query_row(
+            "SELECT default_plan_key FROM classes WHERE id = ?1",
+            params![id],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(err)?
+        .flatten();
     let changed = tx
         .execute(
             "UPDATE classes SET name = ?1, weekday = ?2, start_time = ?3, duration_minutes = ?4,
@@ -267,8 +273,39 @@ pub fn update_class(id: i64, input: ClassInput, state: State<AppState>) -> Resul
         )
         .map_err(err)?;
     }
+
+    // When the class default plan changes, existing payments of the class members that used
+    // the old default plan move to the new plan, with the amount recalculated from its price.
+    if let Some(new_key) = default_plan_key.as_deref() {
+        let old_key = old_key.unwrap_or_else(|| "public".to_string());
+        if old_key != new_key {
+            let price: i64 = tx
+                .query_row(
+                    "SELECT price_toman FROM plans WHERE key = ?1",
+                    params![new_key],
+                    |r| r.get(0),
+                )
+                .map_err(err)?;
+            tx.execute(
+                "UPDATE subscriptions
+                 SET plan_key = ?1, amount = ?2 * months
+                 WHERE voided_at IS NULL AND plan_key = ?3
+                   AND member_id IN (SELECT member_id FROM member_classes WHERE class_id = ?4)",
+                params![new_key, price, old_key, id],
+            )
+            .map_err(err)?;
+        }
+    }
+
     tx.commit().map_err(err)?;
     Ok(())
+}
+
+#[tauri::command]
+pub fn update_class(id: i64, input: ClassInput, state: State<AppState>) -> Result<(), String> {
+    require_manager(&state)?;
+    let mut conn = state.db.lock().map_err(err)?;
+    update_class_inner(&mut conn, id, &input)
 }
 
 /// Deletes a class. Its members are unassigned, never deleted.
@@ -510,5 +547,43 @@ mod tests {
         assert_eq!(clean_class(&with_plan, &c).unwrap().4.as_deref(), Some("vip"));
         with_plan.default_plan_key = Some("nope".into());
         assert_eq!(clean_class(&with_plan, &c).unwrap_err(), "err_plan_not_found");
+    }
+
+    #[test]
+    fn changing_default_plan_updates_class_member_payments() {
+        let mut c = setup();
+        c.execute_batch(
+            "UPDATE plans SET price_toman = 1000000 WHERE key = 'public';
+             UPDATE plans SET price_toman = 5000000 WHERE key = 'vip';
+             INSERT INTO plans (key, price_toman, name) VALUES ('custom_1', 600000, 'Kids');
+             UPDATE classes SET default_plan_key = 'public' WHERE id = 1;
+             INSERT INTO members (id, first_name, last_name) VALUES (4, 'No', 'Class');
+             INSERT INTO subscriptions (id, member_id, start_date, months, end_date, plan_key, amount, voided_at) VALUES
+                (1, 1, '2026-01-01', 2, '2026-03-01', 'public', 2000000, NULL),
+                (2, 2, '2026-01-01', 1, '2026-02-01', 'public', 1000000, NULL),
+                (3, 3, '2026-01-01', 1, '2026-02-01', 'vip', 5000000, NULL),
+                (4, 4, '2026-01-01', 1, '2026-02-01', 'public', 1000000, NULL),
+                (5, 1, '2026-01-01', 1, '2026-02-01', 'public', 1000000, '2026-01-02');",
+        )
+        .unwrap();
+
+        let mut kids = input("16:00", "17:30");
+        kids.default_plan_key = Some("custom_1".into());
+        update_class_inner(&mut c, 1, &kids).unwrap();
+
+        let rows: Vec<(i64, String, i64, Option<String>)> = {
+            let mut stmt = c
+                .prepare("SELECT id, plan_key, amount, voided_at FROM subscriptions ORDER BY id")
+                .unwrap();
+            let mapped = stmt
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+                .unwrap();
+            mapped.map(|r| r.unwrap()).collect()
+        };
+        assert_eq!(rows[0], (1, "custom_1".into(), 1_200_000, None));
+        assert_eq!(rows[1], (2, "custom_1".into(), 600_000, None));
+        assert_eq!(rows[2], (3, "vip".into(), 5_000_000, None));
+        assert_eq!(rows[3], (4, "public".into(), 1_000_000, None));
+        assert_eq!(rows[4], (5, "public".into(), 1_000_000, Some("2026-01-02".into())));
     }
 }

@@ -28,6 +28,7 @@ def main():
         stderr=subprocess.PIPE,
         env=env,
         text=True,
+        encoding="utf-8",
         bufsize=1,
     )
     ready = json.loads(proc.stdout.readline())
@@ -178,6 +179,21 @@ def main():
         call("update_plan_price", key=plan_key, price=250000)
         assert isinstance(call("list_plans"), list)
 
+        # ---- custom plans ----
+        custom = call("create_plan", name="عمومی خردسالان", price=1500000)
+        assert custom["key"] == "custom_1", custom
+        assert custom["name"] == "عمومی خردسالان" and custom["price_toman"] == 1500000, custom
+        call("update_plan_price", key=custom["key"], price=1200000)
+        plans_now = {p["key"]: p for p in call("list_plans")}
+        assert plans_now["custom_1"]["price_toman"] == 1200000, plans_now
+        assert plans_now["custom_1"]["name"] == "عمومی خردسالان", plans_now
+        call_err("err_plan_name", "create_plan", name="  ", price=1000)
+        call_err("err_amount", "create_plan", name="Bad", price=-1)
+        call_err("err_plan_not_found", "create_class", input={
+            "name": "Bad Plan Class", "weekdays": [0], "start_time": "08:00", "end_time": "09:00",
+            "default_plan_key": "nope",
+        })
+
         m1 = call("create_member", input={
             "first_name": "یوسف", "last_name": "احمدی", "is_guest": False, "phone": "۰۹۱۲۳۴۵۶۷۸۹",
         })
@@ -258,6 +274,34 @@ def main():
             endDate=(past_date + datetime.timedelta(days=4200)).isoformat(),
         )
 
+        # ---- class default plan and automatic payment correction ----
+        other_plan = call("create_plan", name="Other Plan", price=700000)
+        ccid = call("create_class", input={
+            "name": "Kids Class", "weekdays": [0], "start_time": "16:00", "end_time": "17:00",
+            "default_plan_key": "public",
+        })
+        km1 = call("create_member", input={"first_name": "Kid", "last_name": "One", "is_guest": False, "phone": ""})
+        km2 = call("create_member", input={"first_name": "Kid", "last_name": "Two", "is_guest": False, "phone": ""})
+        km3 = call("create_member", input={"first_name": "Vip", "last_name": "Kid", "is_guest": False, "phone": ""})
+        for km in (km1, km2, km3):
+            call("set_member_class", member_id=km, class_id=ccid)
+        call("add_subscription", memberId=km1, months=1, planKey="public")
+        call("add_subscription", memberId=km2, months=1, planKey="public")
+        call("add_subscription", memberId=km3, months=1, planKey=other_plan["key"])
+        call("update_class", id=ccid, input={
+            "name": "Kids Class", "weekdays": [0], "start_time": "16:00", "end_time": "17:00",
+            "default_plan_key": "custom_1",
+        })
+        km1_sub = call("list_member_subscriptions", memberId=km1)[0]
+        km2_sub = call("list_member_subscriptions", memberId=km2)[0]
+        km3_sub = call("list_member_subscriptions", memberId=km3)[0]
+        assert km1_sub["plan_key"] == "custom_1" and km1_sub["amount"] == 1200000, km1_sub
+        assert km2_sub["plan_key"] == "custom_1" and km2_sub["amount"] == 1200000, km2_sub
+        assert km3_sub["plan_key"] == other_plan["key"] and km3_sub["amount"] == 700000, km3_sub
+        rep_class = call("report", **{"from": today, "to": today})
+        by_plan = {p["plan_key"]: p for p in rep_class["income_by_plan"]}
+        assert by_plan["custom_1"]["amount"] == 2400000 and by_plan["custom_1"]["count"] == 2, by_plan
+
         # ---- debts ----
         d1 = call("add_debt", input={
             "member_id": m1, "title": "2 months unpaid", "amount": 500000, "incurred_on": past,
@@ -322,6 +366,15 @@ def main():
         call_err("err_", "check_in", memberId=m1)
         assert len(call("list_today_check_ins")) >= 1
 
+        # Bulk check-in skips inactive, missing and already checked-in members.
+        ci1 = call("create_member", input={"first_name": "Bulk", "last_name": "One", "is_guest": False, "phone": ""})
+        ci2 = call("create_member", input={"first_name": "Bulk", "last_name": "Two", "is_guest": False, "phone": ""})
+        call("set_member_active", id=ci2, active=False)
+        assert call("check_in_many", memberIds=[ci1, ci2, 999999]) == 1
+        assert call("check_in_many", memberIds=[ci1]) == 0
+        checked_ids = [x["member_id"] for x in call("list_today_check_ins")]
+        assert ci1 in checked_ids and ci2 not in checked_ids, checked_ids
+
         # ---- dashboard summary manager vs receptionist ----
         # Set exact end_dates in SQLite to verify expiring window boundaries
         import sqlite3
@@ -359,6 +412,66 @@ def main():
         assert ds_rec2["total_members"] == ds30["total_members"]
         call("logout")
         call("login", username="owner1", password="Password123")
+
+        # ---- wrong (future) dates and fixing them ----
+        dfm = call("create_member", input={"first_name": "Wrong", "last_name": "Clock", "is_guest": False, "phone": ""})
+        call("add_subscription", memberId=dfm, months=1, planKey=plan_key)
+        df_sub = call("list_member_subscriptions", memberId=dfm)[0]
+        df_debt = call("add_debt", input={"member_id": dfm, "title": "Wrong debt", "amount": 100000, "incurred_on": past})
+        call("record_debt_payment", input={"debt_id": df_debt, "amount": 50000, "paid_on": past})
+        df_debt_row = [d for d in call("list_member_debts", memberId=dfm) if d["id"] == df_debt][0]
+        df_pay_id = df_debt_row["payments"][0]["id"]
+        wrong_day = datetime.date.today() + datetime.timedelta(days=400)
+        wrong = wrong_day.isoformat()
+        wrong_end = (wrong_day + datetime.timedelta(days=30)).isoformat()
+        con = sqlite3.connect(active_db)
+        con.execute("UPDATE members SET created_at = ? WHERE id = ?", (wrong + " 10:00:00", dfm))
+        con.execute(
+            "UPDATE subscriptions SET paid_on = ?, start_date = ?, end_date = ? WHERE id = ?",
+            (wrong, wrong, wrong_end, df_sub["id"]),
+        )
+        con.execute("UPDATE debts SET incurred_on = ? WHERE id = ?", (wrong, df_debt))
+        con.execute("UPDATE debt_payments SET paid_on = ? WHERE id = ?", (wrong, df_pay_id))
+        con.commit()
+        con.close()
+        bad_rows = {r["member_id"]: r for r in call("bad_dates_overview")}
+        assert dfm in bad_rows, bad_rows
+        assert bad_rows[dfm]["created_at_future"] is True, bad_rows[dfm]
+        assert len(bad_rows[dfm]["subscriptions"]) == 1, bad_rows[dfm]
+        assert len(bad_rows[dfm]["debts"]) == 1 and len(bad_rows[dfm]["debt_payments"]) == 1, bad_rows[dfm]
+        assert call("member_bad_dates", memberId=dfm)["member_id"] == dfm
+        assert call("member_bad_dates", memberId=s4) is None
+
+        fixed_created = "2021-05-01"
+        fixed_debt = "2021-05-02"
+        fixed_pay = "2021-05-03"
+        call("fix_member_dates", input={
+            "member_id": dfm,
+            "created_at": fixed_created,
+            "subscriptions": [{"id": df_sub["id"], "date": fixed_created}],
+            "debts": [{"id": df_debt, "date": fixed_debt}],
+            "debt_payments": [{"id": df_pay_id, "date": fixed_pay}],
+        })
+        assert dfm not in {r["member_id"] for r in call("bad_dates_overview")}
+        df_member = [m for m in call("list_members", search="") if m["id"] == dfm][0]
+        assert df_member["created_at"] == fixed_created, df_member
+        df_sub_after = [s for s in call("list_member_subscriptions", memberId=dfm) if s["id"] == df_sub["id"]][0]
+        delta_days = (datetime.date.fromisoformat(fixed_created) - wrong_day).days
+        expected_end = (datetime.date.fromisoformat(wrong_end) + datetime.timedelta(days=delta_days)).isoformat()
+        assert df_sub_after["sold_on"] == fixed_created and df_sub_after["start_date"] == fixed_created, df_sub_after
+        assert df_sub_after["end_date"] == expected_end, df_sub_after
+        df_debt_after = [d for d in call("list_member_debts", memberId=dfm) if d["id"] == df_debt][0]
+        assert df_debt_after["incurred_on"] == fixed_debt, df_debt_after
+        assert df_debt_after["payments"][0]["paid_on"] == fixed_pay, df_debt_after
+        # Correct dates cannot be changed, and new dates cannot be in the future.
+        call_err("err_date_not_wrong", "fix_member_dates", input={
+            "member_id": dfm, "created_at": fixed_created,
+            "subscriptions": [], "debts": [], "debt_payments": [],
+        })
+        call_err("err_date_future", "fix_member_dates", input={
+            "member_id": dfm, "created_at": tomorrow,
+            "subscriptions": [], "debts": [], "debt_payments": [],
+        })
 
         # ---- finance & services & other income ----
         sid = call("add_service", input={"name": "Water", "price_toman": 50000})

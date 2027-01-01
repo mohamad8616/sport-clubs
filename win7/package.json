@@ -1,7 +1,7 @@
 {
   "name": "gym-manager-win7",
   "productName": "Gym Manager",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Gym Manager for Windows 7 - Electron 22 shell around the shared screens (out/) and backend (sidecar)",
   "main": "main.js",

@@ -75,8 +75,8 @@ Build on Windows for a Windows installer. Build on Linux for a Linux package.
    ```
 
 3. **Find the installer** in `src-tauri\target\release\bundle\`:
-   - `nsis\Gym Manager_0.1.0_x64-setup.exe`: the installer for users (recommended).
-   - `msi\Gym Manager_0.1.0_x64_en-US.msi`: an alternative installer for IT departments.
+   - `nsis\Gym Manager_1.0.0_x64-setup.exe`: the installer for users (recommended).
+   - `msi\Gym Manager_1.0.0_x64_en-US.msi`: an alternative installer for IT departments.
 
    Users run the setup file and get a Start-menu entry and an uninstaller.
 
@@ -113,8 +113,8 @@ Build its installers:
 pnpm build
 cd win7
 pnpm install
-pnpm dist          # dist\Gym-Manager-0.1.0-win7-x64-setup.exe
-pnpm dist:ia32     # dist\Gym-Manager-0.1.0-win7-ia32-setup.exe (32-bit Windows 7)
+pnpm dist          # dist\Gym-Manager-1.0.0-win7-x64-setup.exe
+pnpm dist:ia32     # dist\Gym-Manager-1.0.0-win7-ia32-setup.exe (32-bit Windows 7)
 ```
 
 See [`win7/README.md`](win7/README.md) for details.

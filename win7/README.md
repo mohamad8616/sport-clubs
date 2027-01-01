@@ -58,8 +58,8 @@ pnpm build
 # 2. build the Windows 7 installers (in win7/)
 cd win7
 pnpm install
-pnpm dist          # 64-bit: dist\Gym-Manager-0.1.0-win7-x64-setup.exe
-pnpm dist:ia32     # 32-bit: dist\Gym-Manager-0.1.0-win7-ia32-setup.exe
+pnpm dist          # 64-bit: dist\Gym-Manager-1.0.0-win7-x64-setup.exe
+pnpm dist:ia32     # 32-bit: dist\Gym-Manager-1.0.0-win7-ia32-setup.exe
 ```
 
 ## Development (hot reload, like `pnpm tauri dev`)

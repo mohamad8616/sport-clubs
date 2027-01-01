@@ -1,6 +1,6 @@
 [package]
 name = "gym-sidecar"
-version = "0.1.0"
+version = "1.0.0"
 edition = "2021"
 description = "Backend process for the Windows 7 (Electron) build of Gym Manager. Reuses the Tauri backend modules over a JSON-lines stdio protocol."
 
